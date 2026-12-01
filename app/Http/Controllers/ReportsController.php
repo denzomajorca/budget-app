@@ -131,8 +131,9 @@ class ReportsController extends Controller
                     continue;
                 }
                 $id = $r['category_id'];
-                $lines[$id] ??= ['category_id' => $id, 'name' => $r['parent'] ? $r['parent'].' › '.$r['name'] : $r['name'], 'monthly' => $r['budget'], 'hidden' => (bool) $r['hidden'], 'position' => $r['position'], 'spent' => [], 'budget' => 0, 'total' => 0, 'over' => 0];
+                $lines[$id] ??= ['category_id' => $id, 'name' => $r['parent'] ? $r['parent'].' › '.$r['name'] : $r['name'], 'monthly' => $r['per_month'] ?? $r['budget'], 'hidden' => (bool) $r['hidden'], 'position' => $r['position'], 'spent' => [], 'budget' => 0, 'total' => 0, 'over' => 0];
                 $lines[$id]['spent'][$m] = $r['spent'];
+                $lines[$id]['budgets'][$m] = $r['budget'];
                 $lines[$id]['budget'] += $r['budget'];
                 $lines[$id]['total'] += $r['spent'];
                 $lines[$id]['over'] += $r['spent'] > $r['budget'] ? 1 : 0;
@@ -143,6 +144,7 @@ class ReportsController extends Controller
         }
         $lines = array_values(array_map(function ($l) use ($lastMonth) {
             $l['spent'] = array_map(fn ($m) => $l['spent'][$m] ?? 0, range(1, max(1, $lastMonth)));
+            $l['budgets'] = array_map(fn ($m) => $l['budgets'][$m] ?? 0, range(1, max(1, $lastMonth)));
 
             return $l;
         }, $lines));

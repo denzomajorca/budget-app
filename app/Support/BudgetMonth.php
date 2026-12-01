@@ -40,7 +40,7 @@ class BudgetMonth
 
     public function build(): array
     {
-        $budgets = Budget::pluck('amount', 'category_id')->all();
+        $budgets = Budget::all()->keyBy('category_id')->all();
         $spent = self::spent($this->start, $this->end);
         $avgFrom = $this->start->copy()->subMonthsNoOverflow(3);
         $prior = self::spent($avgFrom, $this->start->copy()->subDay());
@@ -100,15 +100,29 @@ class BudgetMonth
         return ['parent' => $parent, 'hidden' => $c->budget_hidden, 'position' => $c->budget_position];
     }
 
+    /**
+     * `budget` is what the line expects this month: the monthly amount, or one
+     * payment times the payments that fall in this month (0 when none are due).
+     */
     private function row(int $id, string $name, array $budgets, array $spent, int $average): array
     {
+        /** @var Budget|null $b */
+        $b = $budgets[$id] ?? null;
+        $payments = $b && ! $b->isMonthly() ? $b->paymentsBetween($this->start, $this->end) : [];
+
         return [
             'category_id' => $id,
             'name' => $name,
             'is_main' => false,
-            'budget' => isset($budgets[$id]) ? (int) $budgets[$id] : null,
+            'budget' => $b ? $b->expectedFor($this->start) : null,
             'spent' => (int) ($spent[$id] ?? 0),
             'average' => max(0, $average),
+            'frequency' => $b ? ($b->isMonthly() ? '1m' : $b->frequency) : null,
+            'per_payment' => $b?->amount,
+            'per_month' => $b?->perMonth(),
+            'due_on' => $b && ! $b->isMonthly() ? $b->due_on->toDateString() : null,
+            'payments' => array_map(fn ($d) => $d->toDateString(), $payments),
+            'due' => $b === null || $b->isMonthly() || $payments !== [],
         ];
     }
 }

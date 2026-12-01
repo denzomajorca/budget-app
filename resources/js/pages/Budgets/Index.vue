@@ -16,6 +16,18 @@ interface Row {
     budget: number | null;
     spent: number;
     average: number;
+    frequency: string | null;
+    per_payment: number | null;
+    per_month: number | null;
+    due_on: string | null;
+    payments: string[];
+    due: boolean;
+}
+interface Guess {
+    frequency: string;
+    due_on: string | null;
+    amount: number;
+    source: 'plan' | 'history';
 }
 interface Line extends Row {
     parent: string | null;
@@ -41,6 +53,8 @@ const props = defineProps<{
     groups: Group[];
     lines: Line[];
     totals: { budget: number; spent: number; unbudgeted: number; uncategorized: number };
+    frequencies: Record<string, string>;
+    guesses: Record<number, Guess>;
 }>();
 
 const label = computed(() => {
@@ -116,13 +130,25 @@ const ordered = computed(() => {
 });
 const editing = ref(false);
 // While arranging: shown lines first (in your order), then the hidden ones.
+// "How often" form for one line (it stays in the list while open).
+const often = ref<{ id: number; frequency: string; due_on: string; amount: string; source: string | null } | null>(null);
+// Lines with nothing due and nothing spent this month (a yearly bill in another month) wait in their own list.
+const resting = (l: Line) => !l.due && l.spent === 0;
 const shownLines = computed(() =>
-    editing.value ? [...ordered.value.filter(isShown), ...ordered.value.filter((l) => !isShown(l))] : ordered.value.filter(isShown),
+    editing.value
+        ? [...ordered.value.filter(isShown), ...ordered.value.filter((l) => !isShown(l))]
+        : ordered.value.filter((l) => isShown(l) && (!resting(l) || often.value?.id === l.category_id)),
 );
+const notDue = computed(() => ordered.value.filter((l) => isShown(l) && resting(l) && often.value?.id !== l.category_id));
+const showNotDue = ref(false);
 const firstHidden = computed(() => (editing.value ? shownLines.value.findIndex((l) => !isShown(l)) : -1));
 const shownTotals = computed(() => {
     const ls = ordered.value.filter(isShown);
-    return { budget: ls.reduce((s, l) => s + (l.budget ?? 0), 0), spent: ls.reduce((s, l) => s + l.spent, 0), count: ls.length };
+    return {
+        budget: ls.reduce((s, l) => s + (l.budget ?? 0), 0),
+        spent: ls.reduce((s, l) => s + l.spent, 0),
+        count: ls.length,
+    };
 });
 
 function saveLayout(payload: { order?: number[]; hidden?: Record<number, boolean> }) {
@@ -184,9 +210,11 @@ onBeforeUnmount(() => sortable?.destroy());
 const hasEmptyWithAverage = computed(() => props.lines.some((r) => r.budget === null && r.average > 0));
 
 const saving = ref<number | null>(null);
+/** The amount you type: one payment for lines that aren't monthly. */
+const typed = (r: Row) => (r.per_payment === null ? '' : centsToInput(r.per_payment));
 function save(r: Row, e: Event) {
     const value = (e.target as HTMLInputElement).value.trim();
-    const current = r.budget === null ? '' : centsToInput(r.budget);
+    const current = typed(r);
     if (value === current) return;
     saving.value = r.category_id;
     router.put(
@@ -195,6 +223,67 @@ function save(r: Row, e: Event) {
         { preserveScroll: true, preserveState: true, onFinish: () => (saving.value = null) },
     );
 }
+// "How often" form for one line.
+const oftenError = ref<string | null>(null);
+function openOften(r: Row) {
+    const g = r.frequency === null || r.frequency === '1m' ? props.guesses[r.category_id] : undefined;
+    const frequency = g?.frequency ?? r.frequency ?? '1m';
+    oftenError.value = null;
+    often.value = {
+        id: r.category_id,
+        frequency,
+        due_on: g?.due_on ?? r.due_on ?? r.payments[0] ?? '',
+        amount: g && (r.per_payment === null || g.frequency !== '1m') ? centsToInput(g.amount) : typed(r),
+        source: g ? g.source : null,
+    };
+}
+function saveOften() {
+    const f = often.value;
+    if (!f) return;
+    if (f.frequency !== '1m' && !f.due_on) {
+        oftenError.value = 'Pick the date of one payment.';
+        return;
+    }
+    saving.value = f.id;
+    router.put(
+        route('budgets.update'),
+        { category_id: f.id, amount: f.amount.trim(), frequency: f.frequency, due_on: f.frequency === '1m' ? null : f.due_on },
+        {
+            preserveScroll: true,
+            preserveState: true,
+            onSuccess: () => (often.value = null),
+            onError: (e) => (oftenError.value = Object.values(e)[0] ?? 'Could not save.'),
+            onFinish: () => (saving.value = null),
+        },
+    );
+}
+const shortDate = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+const monthName = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-US', { month: 'long' });
+/** Next payment date after this month, for lines resting this month. */
+function nextDue(r: Row): string | null {
+    if (!r.due_on || !r.frequency) return null;
+    const n = parseInt(r.frequency);
+    const after = new Date(props.monthEnd + 'T00:00:00');
+    let d = new Date(r.due_on + 'T00:00:00');
+    for (let i = 0; i < 1000 && d <= after; i++) {
+        d = r.frequency.endsWith('w')
+            ? new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7 * n)
+            : new Date(d.getFullYear(), d.getMonth() + n, Math.min(new Date(r.due_on + 'T00:00:00').getDate(), 28));
+    }
+    return d > after ? d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : null;
+}
+function scheduleText(r: Row): string | null {
+    if (!r.frequency || r.frequency === '1m' || r.per_payment === null) return null;
+    const name = props.frequencies[r.frequency] ?? r.frequency;
+    if (r.frequency.endsWith('w')) {
+        const n = r.payments.length;
+        return `${name} · ${n} ${n === 1 ? 'payment' : 'payments'} of ${money(r.per_payment)} this month`;
+    }
+    if (r.payments.length) return `${name} · due ${shortDate(r.payments[0])}`;
+    const next = nextDue(r);
+    return `${name} · not due this month${next ? ', next in ' + next : ''}`;
+}
+
 function fill() {
     router.post(route('budgets.fill'), { month: props.month }, { preserveScroll: true });
 }
@@ -214,7 +303,7 @@ const txLink = (categoryId: number) => route('transactions.index', { category: c
                 <div>
                     <h1 class="text-xl font-semibold">Budgets</h1>
                     <p class="text-sm text-muted-foreground">
-                        A monthly amount for each subcategory. Choose which lines to show and put them in your own order.
+                        An amount for each subcategory, every month or on its own schedule. Choose which lines to show and put them in your own order.
                     </p>
                 </div>
                 <div class="flex items-center gap-1">
@@ -386,7 +475,15 @@ const txLink = (categoryId: number) => route('transactions.index', { category: c
                                 </div>
                             </div>
                             <div v-if="!editing" class="text-xs text-muted-foreground">
-                                <template v-if="r.average">avg {{ money(r.average) }}/mo</template>
+                                <template v-if="scheduleText(r)">{{ scheduleText(r) }} · </template>
+                                <button
+                                    type="button"
+                                    class="underline decoration-dotted underline-offset-2 hover:text-foreground"
+                                    @click="openOften(r)"
+                                >
+                                    {{ scheduleText(r) ? 'change' : 'How often?' }}
+                                </button>
+                                <template v-if="r.average"> · avg {{ money(r.average) }}/mo</template>
                                 <span class="sm:hidden">
                                     <template v-if="r.average"> · </template>
                                     spent <Link :href="txLink(r.category_id)" class="underline">{{ money(r.spent) }}</Link>
@@ -402,10 +499,10 @@ const txLink = (categoryId: number) => route('transactions.index', { category: c
                         <div :class="editing ? 'hidden sm:block' : 'relative'" class="relative">
                             <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">$</span>
                             <input
-                                :value="r.budget === null ? '' : centsToInput(r.budget)"
+                                :value="typed(r)"
                                 inputmode="decimal"
                                 placeholder="—"
-                                :aria-label="`Monthly budget for ${lineLabel(r)}`"
+                                :aria-label="(r.frequency && r.frequency !== '1m' ? 'Budget per payment for ' : 'Monthly budget for ') + lineLabel(r)"
                                 class="h-9 w-full rounded-md border border-input bg-background pl-6 pr-2 text-right text-sm tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 :class="saving === r.category_id ? 'opacity-50' : ''"
                                 @change="save(r, $event)"
@@ -424,6 +521,63 @@ const txLink = (categoryId: number) => route('transactions.index', { category: c
                         <div v-if="r.budget && !editing" class="col-span-full h-1 overflow-hidden rounded-full bg-muted">
                             <div class="h-full rounded-full" :class="barColor(r.spent, r.budget)" :style="{ width: pct(r.spent, r.budget) + '%' }" />
                         </div>
+                        <form
+                            v-if="often && often.id === r.category_id && !editing"
+                            class="col-span-full mt-2 flex flex-col gap-3 rounded-md border bg-muted/40 p-3 text-sm"
+                            @submit.prevent="saveOften"
+                        >
+                            <p v-if="often.source" class="text-xs text-muted-foreground">
+                                {{
+                                    often.source === 'plan'
+                                        ? 'Filled in from your Expense plan.'
+                                        : 'Our guess from your past payments. Check it and press Save.'
+                                }}
+                            </p>
+                            <div class="flex flex-wrap items-end gap-3">
+                                <label class="flex flex-col gap-1">
+                                    <span class="text-xs text-muted-foreground">How often</span>
+                                    <NativeSelect v-model="often.frequency" class="h-9 w-auto">
+                                        <option v-for="(name, key) in frequencies" :key="key" :value="key">{{ name }}</option>
+                                    </NativeSelect>
+                                </label>
+                                <label class="flex flex-col gap-1">
+                                    <span class="text-xs text-muted-foreground">{{
+                                        often.frequency === '1m' ? 'Amount a month' : 'Amount of one payment'
+                                    }}</span>
+                                    <span class="relative">
+                                        <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
+                                        <input
+                                            v-model="often.amount"
+                                            inputmode="decimal"
+                                            class="h-9 w-32 rounded-md border border-input bg-background pl-6 pr-2 text-right tabular-nums"
+                                        />
+                                    </span>
+                                </label>
+                                <label v-if="often.frequency !== '1m'" class="flex flex-col gap-1">
+                                    <span class="text-xs text-muted-foreground">{{
+                                        often.frequency.endsWith('w') ? 'Date of any one payment' : 'A date it is due'
+                                    }}</span>
+                                    <input v-model="often.due_on" type="date" class="h-9 rounded-md border border-input bg-background px-2" />
+                                </label>
+                            </div>
+                            <p class="text-xs text-muted-foreground">
+                                <template v-if="often.frequency === '1m'">The same amount every month.</template>
+                                <template v-else-if="often.frequency.endsWith('w')"
+                                    >Each month expects one payment for every payment date that falls in it, so months with an extra payment expect it
+                                    too.</template
+                                >
+                                <template v-else-if="often.due_on"
+                                    >Only counts in the months it is due, starting from {{ monthName(often.due_on) }}. Other months leave it
+                                    out.</template
+                                >
+                                <template v-else>Only counts in the months it is due.</template>
+                            </p>
+                            <p v-if="oftenError" class="text-xs text-red-600 dark:text-red-400">{{ oftenError }}</p>
+                            <div class="flex gap-2">
+                                <Button type="submit" size="sm" :disabled="saving === r.category_id">Save</Button>
+                                <Button type="button" size="sm" variant="ghost" @click="often = null">Cancel</Button>
+                            </div>
+                        </form>
                     </li>
                 </ul>
                 <div
@@ -438,9 +592,40 @@ const txLink = (categoryId: number) => route('transactions.index', { category: c
                 </div>
             </Card>
 
+            <Card v-if="notDue.length && !editing" class="overflow-hidden">
+                <button
+                    type="button"
+                    class="flex w-full items-center justify-between px-4 py-3 text-left text-sm"
+                    :aria-expanded="showNotDue"
+                    @click="showNotDue = !showNotDue"
+                >
+                    <span
+                        ><span class="font-medium">Not due in {{ label.split(' ')[0] }}</span>
+                        <span class="text-muted-foreground"> · {{ notDue.length }} {{ notDue.length === 1 ? 'line' : 'lines' }}</span></span
+                    >
+                    <ChevronDown class="size-4 transition-transform" :class="showNotDue ? 'rotate-180' : ''" />
+                </button>
+                <ul v-if="showNotDue" class="divide-y border-t">
+                    <li v-for="r in notDue" :key="r.category_id" class="flex items-center justify-between gap-3 px-4 py-2 text-sm">
+                        <span class="min-w-0">
+                            <span class="block truncate"
+                                >{{ r.name }}<span v-if="r.parent" class="text-muted-foreground"> · {{ r.parent }}</span></span
+                            >
+                            <span class="block text-xs text-muted-foreground"
+                                >{{ scheduleText(r) }} ·
+                                <button type="button" class="underline decoration-dotted underline-offset-2" @click="openOften(r)">
+                                    change
+                                </button></span
+                            >
+                        </span>
+                        <span class="shrink-0 tabular-nums text-muted-foreground">{{ money(r.per_payment ?? 0) }}</span>
+                    </li>
+                </ul>
+            </Card>
+
             <p class="text-sm text-muted-foreground">
-                Type an amount and press Enter to save it; clear it to remove the budget. Each budget repeats every month. Averages are from the three
-                months before
+                Type an amount and press Enter to save it; clear it to remove the budget. Budgets repeat every month unless you press "How often?" to
+                make one every 2 weeks, quarterly or yearly. Averages are from the three months before
                 {{ label }}. Refunds count against spending. Income and transfers are left out.
             </p>
         </div>
