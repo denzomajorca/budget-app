@@ -144,6 +144,10 @@ function destroy() {
                                 >
                                     {{ a.transactions_count }} {{ a.transactions_count === 1 ? 'transaction' : 'transactions' }}
                                 </Link>
+                                <template v-if="a.transactions_count">
+                                    <span class="text-sm text-muted-foreground"> · </span>
+                                    <Link :href="route('accounts.check', a.id)" class="text-sm text-muted-foreground underline-offset-4 hover:underline">Check</Link>
+                                </template>
                             </div>
                         </li>
                     </ul>

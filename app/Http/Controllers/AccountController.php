@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Account;
+use App\Models\Transaction;
 use App\Rules\MoneyAmount;
 use App\Support\Money;
 use Illuminate\Http\RedirectResponse;
@@ -70,6 +71,105 @@ class AccountController extends Controller
         ]);
 
         return back()->with('status', 'Balance set.');
+    }
+
+    /**
+     * "Why doesn't this match my bank?" The balance on any date, month by
+     * month totals, and the rows most likely to throw a balance off:
+     * repeats, files whose dates overlap, and transfers missing their other side.
+     */
+    public function check(Request $request, Account $account): Response
+    {
+        $data = $request->validate([
+            'as_of' => ['nullable', 'date_format:Y-m-d'],
+            'bank' => ['nullable', new MoneyAmount],
+        ]);
+        $asOf = $data['as_of'] ?? now()->toDateString();
+        $upTo = (int) $account->transactions()->whereDate('date', '<=', $asOf)->sum('amount');
+        $opening = ($account->opening_date === null || $account->opening_date->toDateString() <= $asOf) ? $account->opening_balance : 0;
+        $bank = filled($data['bank'] ?? null) ? Money::toCents((string) $data['bank']) : null;
+        if ($bank !== null && $account->isDebt()) {
+            $bank = -abs($bank);
+        }
+
+        $txns = $account->transactions()->with(['category.parent', 'transfer.account:id,name', 'import:id,file_name'])
+            ->orderBy('date')->orderBy('id')->get();
+        $row = fn (Transaction $t) => [
+            'id' => $t->id,
+            'date' => $t->date->format('Y-m-d'),
+            'payee' => $t->payee,
+            'amount' => $t->amount,
+            'category' => $t->category ? ($t->category->parent ? $t->category->parent->name.' › ' : '').$t->category->name : null,
+            'file' => $t->import?->file_name,
+            'other_account' => $t->transfer?->account?->name,
+        ];
+
+        // Month by month, with the balance at each month's end.
+        $months = [];
+        $running = $account->opening_balance;
+        foreach ($txns->groupBy(fn ($t) => $t->date->format('Y-m')) as $ym => $list) {
+            $in = (int) $list->where('amount', '>', 0)->sum('amount');
+            $out = (int) $list->where('amount', '<', 0)->sum('amount');
+            $running += $in + $out;
+            $months[] = ['month' => $ym, 'in' => $in, 'out' => $out, 'end' => $running, 'count' => $list->count()];
+        }
+
+        // Same day, amount and payee more than once.
+        $norm = fn (string $p) => mb_strtolower(preg_replace('/\s+/', ' ', trim($p)));
+        $repeats = $txns->groupBy(fn ($t) => $t->date->format('Y-m-d').'|'.$t->amount.'|'.$norm($t->payee))
+            ->filter(fn ($g) => $g->count() > 1)
+            ->map(fn ($g) => ['count' => $g->count(), 'extra' => $g->first()->amount * ($g->count() - 1), 'rows' => $g->map($row)->values()])
+            ->values();
+
+        // Same amount and payee a few days apart, from two different files: often one row imported twice with a shifted date.
+        $near = [];
+        $byKey = $txns->groupBy(fn ($t) => $t->amount.'|'.$norm($t->payee));
+        foreach ($byKey as $g) {
+            $g = $g->values();
+            for ($i = 1; $i < $g->count(); $i++) {
+                $a = $g[$i - 1];
+                $b = $g[$i];
+                if ($a->import_id !== $b->import_id && $a->date->format('Y-m-d') !== $b->date->format('Y-m-d') && abs($a->date->diffInDays($b->date)) <= 4) {
+                    $near[] = [$row($a), $row($b)];
+                }
+            }
+        }
+
+        // Files whose dates overlap: the overlap is where repeats come from.
+        $imports = $account->imports()->orderBy('first_date')->get();
+        $files = $imports->map(fn ($i) => [
+            'id' => $i->id,
+            'file_name' => $i->file_name,
+            'first_date' => $i->first_date?->format('Y-m-d'),
+            'last_date' => $i->last_date?->format('Y-m-d'),
+            'rows' => $i->transactions()->count(),
+            'total' => (int) $i->transactions()->sum('amount'),
+            'overlaps' => $imports->filter(fn ($o) => $o->id !== $i->id && $o->first_date && $i->first_date
+                && $o->first_date->lte($i->last_date) && $o->last_date->gte($i->first_date))->pluck('file_name')->values(),
+        ])->values();
+
+        // Transfers: who they went to, and any still missing their other side.
+        $isTransfer = fn ($t) => $t->category?->kind === 'transfer';
+        $withOthers = $txns->filter(fn ($t) => $t->transfer_id)
+            ->groupBy(fn ($t) => $t->transfer?->account?->name ?? '?')
+            ->map(fn ($g, $name) => ['account' => $name, 'in' => (int) $g->where('amount', '>', 0)->sum('amount'), 'out' => (int) $g->where('amount', '<', 0)->sum('amount'), 'count' => $g->count()])
+            ->values();
+        $unpaired = $txns->filter(fn ($t) => $isTransfer($t) && ! $t->transfer_id && ! $t->transfer_outside)->map($row)->values();
+
+        return Inertia::render('Accounts/Check', [
+            'account' => self::present($account->loadSum('transactions as transactions_total', 'amount')) + ['transactions_count' => $txns->count()],
+            'as_of' => $asOf,
+            'bank' => $bank,
+            'app_balance' => $opening + $upTo,
+            'after' => (int) $txns->filter(fn ($t) => $t->date->format('Y-m-d') > $asOf)->sum('amount'),
+            'before_opening' => $account->opening_date ? $txns->filter(fn ($t) => $t->date->lt($account->opening_date))->map($row)->values() : [],
+            'months' => array_reverse($months),
+            'repeats' => $repeats,
+            'near' => $near,
+            'files' => $files,
+            'transfers' => $withOthers,
+            'unpaired' => $unpaired,
+        ]);
     }
 
     /** Shape sent to the pages. Balances are cents; debts are negative. */

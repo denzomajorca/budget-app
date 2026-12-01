@@ -33,6 +33,11 @@ class Transaction extends Model
         return $this->belongsTo(Transaction::class, 'transfer_id');
     }
 
+    public function import(): BelongsTo
+    {
+        return $this->belongsTo(Import::class);
+    }
+
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class);
