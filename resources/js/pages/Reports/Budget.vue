@@ -15,6 +15,7 @@ interface Line {
     monthly: number;
     hidden: boolean;
     spent: number[];
+    budgets: number[];
     budget: number;
     total: number;
     over: number;
@@ -33,8 +34,15 @@ const showHidden = ref(false);
 const shown = computed(() => props.lines.filter((l) => showHidden.value || !l.hidden));
 const left = computed(() => props.totals.budget - props.totals.spent);
 const tone = (v: number) => (v >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600');
+// Each month against what that month expected (three payments in some months, a yearly bill only when due).
 const monthBudget = (l: Line, i: number) =>
-    l.spent[i] > l.monthly ? 'bg-red-500' : l.spent[i] > l.monthly * 0.9 ? 'bg-amber-400' : 'bg-emerald-500';
+    l.spent[i] > l.budgets[i]
+        ? 'bg-red-500'
+        : l.spent[i] > l.budgets[i] * 0.9 && l.spent[i] > 0
+          ? 'bg-amber-400'
+          : l.budgets[i] === 0
+            ? 'bg-muted'
+            : 'bg-emerald-500';
 </script>
 
 <template>
@@ -126,9 +134,8 @@ const monthBudget = (l: Line, i: number) =>
                                 <td class="px-3 py-2">
                                     {{ l.name }}
                                     <div class="text-xs text-muted-foreground">
-                                        {{ dollars(l.monthly) }} a month<template v-if="l.over">
-                                            · over in {{ l.over }} of {{ months.length }}</template
-                                        >
+                                        {{ dollars(l.monthly) }} a month<template v-if="new Set(l.budgets).size > 1"> on average</template
+                                        ><template v-if="l.over"> · over in {{ l.over }} of {{ months.length }}</template>
                                     </div>
                                 </td>
                                 <td class="hidden px-3 py-2 md:table-cell">
@@ -138,7 +145,7 @@ const monthBudget = (l: Line, i: number) =>
                                             :key="i"
                                             class="size-3 rounded-sm"
                                             :class="monthBudget(l, i)"
-                                            :title="`${months[i]?.label}: ${dollars(s)} of ${dollars(l.monthly)}`"
+                                            :title="`${months[i]?.label}: ${dollars(s)} of ${dollars(l.budgets[i])}`"
                                         />
                                     </span>
                                 </td>

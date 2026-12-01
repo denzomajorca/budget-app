@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Budget;
 use App\Models\Category;
 use App\Rules\MoneyAmount;
+use App\Support\BudgetGuess;
 use App\Support\BudgetMonth;
 use App\Support\Money;
 use Illuminate\Http\RedirectResponse;
@@ -28,16 +29,24 @@ class BudgetController extends Controller
             'isCurrent' => $month === now()->format('Y-m'),
             'daysLeft' => $month === now()->format('Y-m') ? (int) now()->diffInDays($b->end->copy()->startOfDay()) + 1 : null,
             ...$b->build(),
+            'frequencies' => Budget::FREQUENCIES,
+            'guesses' => BudgetGuess::all(now()),
         ]);
     }
 
-    /** Sets one category's monthly budget; an empty amount removes it. */
+    /**
+     * Sets one category's budget; an empty amount removes it. With `frequency`
+     * it also sets how often it comes up (and `due_on`, one payment date, for
+     * anything but monthly); without it the line keeps how often it was.
+     */
     public function update(Request $request): RedirectResponse
     {
         $data = $request->validate([
             'category_id' => ['required', 'integer', Rule::exists('categories', 'id')],
             'amount' => ['nullable', new MoneyAmount],
-        ]);
+            'frequency' => ['nullable', Rule::in(array_keys(Budget::FREQUENCIES))],
+            'due_on' => ['nullable', 'required_unless:frequency,1m,null', 'date'],
+        ], ['due_on.required_unless' => 'Pick the date of one payment.']);
         $category = Category::findOrFail($data['category_id']);
         if ($category->kind !== 'expense') {
             return back()->withErrors(['amount' => 'Budgets are for spending categories.']);
@@ -46,7 +55,12 @@ class BudgetController extends Controller
         if (blank($data['amount'] ?? null)) {
             Budget::where('category_id', $category->id)->delete();
         } else {
-            Budget::updateOrCreate(['category_id' => $category->id], ['amount' => abs(Money::toCents((string) $data['amount']))]);
+            $values = ['amount' => abs(Money::toCents((string) $data['amount']))];
+            if (! empty($data['frequency'])) {
+                $values['frequency'] = $data['frequency'];
+                $values['due_on'] = $data['frequency'] === '1m' ? null : $data['due_on'];
+            }
+            Budget::updateOrCreate(['category_id' => $category->id], $values);
         }
 
         return back();
