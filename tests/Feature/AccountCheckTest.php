@@ -80,4 +80,16 @@ class AccountCheckTest extends TestCase
         $this->assertSame(130000, (int) $sav->transactions()->sum('amount'));
         $this->assertSame(5, $sav->transactions()->count());
     }
+
+    public function test_trim_leaves_rows_with_no_twin_in_the_older_file()
+    {
+        $this->actingAs(User::factory()->create());
+        $chk = Account::create(['name' => 'Checking', 'type' => 'checking']);
+        $row = fn ($d, $a, $p) => ['date' => $d, 'amount' => $a, 'payee' => $p, 'category' => null, 'memo' => null];
+        $this->post('/import', ['account_id' => $chk->id, 'file_name' => 'a.csv', 'rows' => [$row('2026-10-19', -5000, 'Store'), $row('2026-11-27', 365471, 'MIAMI BEACH COMM PAYROLL')]]);
+        $this->post('/import', ['account_id' => $chk->id, 'file_name' => 'b.csv', 'rows' => [$row('2026-11-27', 365471, 'ORIG CO NAME:MIAMI BEACH COMM PAYROLL'), $row('2026-11-30', -30000, 'Zelle')]]);
+        // You deleted the first file's copy by hand: the one left is the only paycheck, so nothing is offered.
+        $chk->transactions()->where('payee', 'MIAMI BEACH COMM PAYROLL')->delete();
+        $this->get(route('accounts.check', $chk->id))->assertInertia(fn (Assert $p) => $p->where('files.1.trim', null));
+    }
 }

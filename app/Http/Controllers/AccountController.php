@@ -149,13 +149,10 @@ class AccountController extends Controller
         $files = $imports->map(function ($i) use ($imports, $asOf) {
             $covered = self::coveredBy($i, $imports);
             $trim = null;
-            if ($covered) {
-                $q = $i->transactions()->whereDate('date', '<=', $covered['until']);
-                $n = $q->count();
-                if ($n) {
-                    $trim = $covered + ['rows' => $n, 'total' => (int) (clone $q)->sum('amount'),
-                        'total_to_as_of' => (int) (clone $q)->whereDate('date', '<=', $asOf)->sum('amount')];
-                }
+            $rows = $covered ? self::repeatedRows($i, $covered) : collect();
+            if ($rows->isNotEmpty()) {
+                $trim = $covered + ['rows' => $rows->count(), 'total' => (int) $rows->sum('amount'),
+                    'total_to_as_of' => (int) $rows->filter(fn ($t) => $t->date->format('Y-m-d') <= $asOf)->sum('amount')];
             }
 
             return [
@@ -214,7 +211,40 @@ class AccountController extends Controller
         return $older ? ['file_name' => $older->file_name, 'until' => $older->last_date->format('Y-m-d')] : null;
     }
 
-    /** Takes out a file's rows on dates an older file already covers. */
+    /**
+     * This file's rows, on dates the older file covers, that are already in
+     * the account from another file: the same amount within a few days.
+     * Rows with no such twin stay, since they may be ones the older file missed.
+     */
+    public static function repeatedRows(Import $i, array $covered)
+    {
+        $mine = $i->transactions()->whereDate('date', '<=', $covered['until'])->orderBy('date')->get(['id', 'date', 'amount']);
+        if ($mine->isEmpty()) {
+            return $mine;
+        }
+        $others = Transaction::where('account_id', $i->account_id)
+            ->where(fn ($q) => $q->whereNull('import_id')->orWhere('import_id', '!=', $i->id))
+            ->whereBetween('date', [$mine->first()->date->copy()->subDays(4)->format('Y-m-d'), $mine->last()->date->copy()->addDays(4)->format('Y-m-d')])
+            ->get(['id', 'date', 'amount'])->groupBy('amount');
+        $used = [];
+
+        return $mine->filter(function ($t) use ($others, &$used) {
+            $best = null;
+            foreach ($others[$t->amount] ?? [] as $o) {
+                $gap = $o->date->diffInDays($t->date, true);
+                if (! isset($used[$o->id]) && $gap <= 4 && ($best === null || $gap < $best[1])) {
+                    $best = [$o->id, $gap];
+                }
+            }
+            if ($best) {
+                $used[$best[0]] = true;
+            }
+
+            return $best !== null;
+        })->values();
+    }
+
+    /** Takes out a file's rows that repeat ones an older file already brought in. */
     public function trimImport(Account $account, Import $import): RedirectResponse
     {
         abort_unless($import->account_id === $account->id, 404);
@@ -222,7 +252,7 @@ class AccountController extends Controller
         abort_unless($covered !== null, 422);
 
         $n = DB::transaction(function () use ($import, $covered) {
-            $ids = $import->transactions()->whereDate('date', '<=', $covered['until'])->pluck('id');
+            $ids = self::repeatedRows($import, $covered)->pluck('id');
             foreach ($ids->chunk(500) as $chunk) {
                 Transaction::whereIn('transfer_id', $chunk)->update(['transfer_id' => null]);
                 Transaction::whereIn('id', $chunk)->delete();
