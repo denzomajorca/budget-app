@@ -38,6 +38,11 @@ class Account extends Model
         return $this->hasMany(Transaction::class);
     }
 
+    public function imports(): HasMany
+    {
+        return $this->hasMany(Import::class);
+    }
+
     /** Adds `balance` (cents): opening balance plus every transaction. */
     public function scopeWithBalance(Builder $query): Builder
     {

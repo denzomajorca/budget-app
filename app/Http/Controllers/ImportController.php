@@ -9,6 +9,7 @@ use App\Models\PayeeRule;
 use App\Models\Transaction;
 use App\Support\CategoryPath;
 use App\Support\TransferCategories;
+use App\Support\PayeeMatch;
 use App\Support\Transfers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -310,32 +311,53 @@ class ImportController extends Controller
     /**
      * One flag per row: true when the account already has a transaction with
      * the same date, amount and payee. Repeats are counted, so two identical
-     * charges in a file only match two identical ones already saved.
+     * charges in a file only match two identical ones already saved. A row
+     * with the same date and amount whose payee is worded differently but
+     * plainly the same (a shared reference number or two distinctive words)
+     * also counts, since banks reword payees between downloads.
      *
      * @return list<bool>
      */
     private function duplicates(int $accountId, array $rows): array
     {
-        $norm = fn (string $p) => mb_strtolower(preg_replace('/\s+/', ' ', trim($p)));
         $dates = array_column($rows, 'date');
-        $have = [];
-        Transaction::where('account_id', $accountId)
+        $saved = Transaction::where('account_id', $accountId)
             ->whereBetween('date', [min($dates), max($dates)])
-            ->get(['date', 'amount', 'payee'])
-            ->each(function (Transaction $t) use (&$have, $norm) {
-                $k = $t->date->format('Y-m-d').'|'.$t->amount.'|'.$norm($t->payee);
-                $have[$k] = ($have[$k] ?? 0) + 1;
-            });
+            ->get(['id', 'date', 'amount', 'payee']);
+        $have = [];
+        $byDay = [];
+        foreach ($saved as $t) {
+            $k = $t->date->format('Y-m-d').'|'.$t->amount.'|'.PayeeMatch::norm($t->payee);
+            $have[$k][] = $t->id;
+            $byDay[$t->date->format('Y-m-d').'|'.$t->amount][$t->id] = $t->payee;
+        }
+        $used = [];
+        $rows = array_values($rows);
+        $out = array_fill(0, count($rows), false);
 
-        return array_map(function ($r) use (&$have, $norm) {
-            $k = $r['date'].'|'.((int) $r['amount']).'|'.$norm($r['payee']);
-            if (($have[$k] ?? 0) > 0) {
-                $have[$k]--;
-
-                return true;
+        // Exact matches first, so a reworded match never takes one that is exact.
+        foreach ($rows as $i => $r) {
+            $k = $r['date'].'|'.((int) $r['amount']).'|'.PayeeMatch::norm($r['payee']);
+            while (! empty($have[$k])) {
+                $id = array_shift($have[$k]);
+                if (! isset($used[$id])) {
+                    $used[$id] = $out[$i] = true;
+                    break;
+                }
             }
+        }
+        foreach ($rows as $i => $r) {
+            if ($out[$i]) {
+                continue;
+            }
+            foreach ($byDay[$r['date'].'|'.((int) $r['amount'])] ?? [] as $id => $payee) {
+                if (! isset($used[$id]) && PayeeMatch::similar($payee, $r['payee'])) {
+                    $used[$id] = $out[$i] = true;
+                    break;
+                }
+            }
+        }
 
-            return false;
-        }, array_values($rows));
+        return $out;
     }
 }
