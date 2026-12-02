@@ -3,12 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Models\Account;
+use App\Models\Import;
 use App\Models\Transaction;
 use App\Rules\MoneyAmount;
 use App\Support\Money;
+use App\Support\PayeeMatch;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -121,32 +124,52 @@ class AccountController extends Controller
             ->map(fn ($g) => ['count' => $g->count(), 'extra' => $g->first()->amount * ($g->count() - 1), 'rows' => $g->map($row)->values()])
             ->values();
 
-        // Same amount and payee a few days apart, from two different files: often one row imported twice with a shifted date.
+        // The same payment from two different files: same amount, within a few
+        // days, payee alike even if worded differently. Banks reword and redate
+        // rows between downloads, so the importer can miss these.
         $near = [];
-        $byKey = $txns->groupBy(fn ($t) => $t->amount.'|'.$norm($t->payee));
-        foreach ($byKey as $g) {
+        foreach ($txns->groupBy('amount') as $g) {
             $g = $g->values();
-            for ($i = 1; $i < $g->count(); $i++) {
-                $a = $g[$i - 1];
-                $b = $g[$i];
-                if ($a->import_id !== $b->import_id && $a->date->format('Y-m-d') !== $b->date->format('Y-m-d') && abs($a->date->diffInDays($b->date)) <= 4) {
-                    $near[] = [$row($a), $row($b)];
+            for ($i = 0; $i < $g->count(); $i++) {
+                for ($j = $i + 1; $j < $g->count() && $g[$j]->date->diffInDays($g[$i]->date, true) <= 4; $j++) {
+                    $a = $g[$i];
+                    $b = $g[$j];
+                    $sameRow = $a->date->equalTo($b->date) && PayeeMatch::norm($a->payee) === PayeeMatch::norm($b->payee);
+                    if ($a->import_id !== $b->import_id && ! $sameRow && PayeeMatch::similar($a->payee, $b->payee)) {
+                        $near[] = [$row($a), $row($b)];
+                    }
                 }
             }
         }
 
-        // Files whose dates overlap: the overlap is where repeats come from.
-        $imports = $account->imports()->orderBy('first_date')->get();
-        $files = $imports->map(fn ($i) => [
-            'id' => $i->id,
-            'file_name' => $i->file_name,
-            'first_date' => $i->first_date?->format('Y-m-d'),
-            'last_date' => $i->last_date?->format('Y-m-d'),
-            'rows' => $i->transactions()->count(),
-            'total' => (int) $i->transactions()->sum('amount'),
-            'overlaps' => $imports->filter(fn ($o) => $o->id !== $i->id && $o->first_date && $i->first_date
-                && $o->first_date->lte($i->last_date) && $o->last_date->gte($i->first_date))->pluck('file_name')->values(),
-        ])->values();
+        // Files whose dates overlap. When a newer download reaches back into
+        // dates an older file already covers, its rows there are usually the
+        // same payments worded differently, so offer to take them out.
+        $imports = $account->imports()->orderBy('first_date')->orderBy('id')->get();
+        $files = $imports->map(function ($i) use ($imports, $asOf) {
+            $covered = self::coveredBy($i, $imports);
+            $trim = null;
+            if ($covered) {
+                $q = $i->transactions()->whereDate('date', '<=', $covered['until']);
+                $n = $q->count();
+                if ($n) {
+                    $trim = $covered + ['rows' => $n, 'total' => (int) (clone $q)->sum('amount'),
+                        'total_to_as_of' => (int) (clone $q)->whereDate('date', '<=', $asOf)->sum('amount')];
+                }
+            }
+
+            return [
+                'id' => $i->id,
+                'file_name' => $i->file_name,
+                'first_date' => $i->first_date?->format('Y-m-d'),
+                'last_date' => $i->last_date?->format('Y-m-d'),
+                'rows' => $i->transactions()->count(),
+                'total' => (int) $i->transactions()->sum('amount'),
+                'overlaps' => $imports->filter(fn ($o) => $o->id !== $i->id && $o->first_date && $i->first_date
+                    && $o->first_date->lte($i->last_date) && $o->last_date->gte($i->first_date))->pluck('file_name')->values(),
+                'trim' => $trim,
+            ];
+        })->values();
 
         // Transfers: who they went to, and any still missing their other side.
         $isTransfer = fn ($t) => $t->category?->kind === 'transfer';
@@ -170,6 +193,46 @@ class AccountController extends Controller
             'transfers' => $withOthers,
             'unpaired' => $unpaired,
         ]);
+    }
+
+    /**
+     * The file that already covers the start of this one: imported before
+     * it, beginning earlier and ending on or after this file's first day. Returns its name
+     * and last day, or null.
+     *
+     * @return array{file_name: string, until: string}|null
+     */
+    public static function coveredBy(Import $i, $imports): ?array
+    {
+        if (! $i->first_date) {
+            return null;
+        }
+        $older = $imports->filter(fn ($o) => $o->id < $i->id && $o->first_date && $o->last_date
+            && $o->first_date->lt($i->first_date) && $o->last_date->gte($i->first_date))
+            ->sortByDesc('last_date')->first();
+
+        return $older ? ['file_name' => $older->file_name, 'until' => $older->last_date->format('Y-m-d')] : null;
+    }
+
+    /** Takes out a file's rows on dates an older file already covers. */
+    public function trimImport(Account $account, Import $import): RedirectResponse
+    {
+        abort_unless($import->account_id === $account->id, 404);
+        $covered = self::coveredBy($import, $account->imports()->get());
+        abort_unless($covered !== null, 422);
+
+        $n = DB::transaction(function () use ($import, $covered) {
+            $ids = $import->transactions()->whereDate('date', '<=', $covered['until'])->pluck('id');
+            foreach ($ids->chunk(500) as $chunk) {
+                Transaction::whereIn('transfer_id', $chunk)->update(['transfer_id' => null]);
+                Transaction::whereIn('id', $chunk)->delete();
+            }
+            $import->update(['rows_imported' => $import->transactions()->count(), 'first_date' => $import->transactions()->min('date') ?? $import->first_date]);
+
+            return $ids->count();
+        });
+
+        return back()->with('status', $n.' repeated '.($n === 1 ? 'row' : 'rows').' removed from '.$import->file_name.'.');
     }
 
     /** Shape sent to the pages. Balances are cents; debts are negative. */

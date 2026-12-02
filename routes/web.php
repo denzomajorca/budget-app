@@ -30,6 +30,7 @@ Route::middleware('auth')->group(function () {
     Route::post('payee-rules', [PayeeRuleController::class, 'store'])->name('payee-rules.store');
     Route::delete('payee-rules/{payeeRule}', [PayeeRuleController::class, 'destroy'])->name('payee-rules.destroy');
     Route::resource('transactions', TransactionController::class)->only(['index', 'store', 'update', 'destroy']);
+    Route::post('accounts/{account}/imports/{import}/trim', [AccountController::class, 'trimImport'])->name('accounts.trim');
     Route::get('accounts/{account}/check', [AccountController::class, 'check'])->name('accounts.check');
     Route::post('accounts/{account}/balance', [AccountController::class, 'setBalance'])->name('accounts.balance');
     Route::get('spending', SpendingController::class)->name('spending');

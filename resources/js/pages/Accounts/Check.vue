@@ -27,7 +27,16 @@ const props = defineProps<{
     months: { month: string; in: number; out: number; end: number; count: number }[];
     repeats: { count: number; extra: number; rows: Row[] }[];
     near: [Row, Row][];
-    files: { id: number; file_name: string; first_date: string | null; last_date: string | null; rows: number; total: number; overlaps: string[] }[];
+    files: {
+        id: number;
+        file_name: string;
+        first_date: string | null;
+        last_date: string | null;
+        rows: number;
+        total: number;
+        overlaps: string[];
+        trim: { file_name: string; until: string; rows: number; total: number; total_to_as_of: number } | null;
+    }[];
     transfers: { account: string; in: number; out: number; count: number }[];
     unpaired: Row[];
 }>();
@@ -38,6 +47,14 @@ const compare = () => router.get(route('accounts.check', props.account.id), { as
 
 const gap = computed(() => (props.bank === null ? null : props.app_balance - props.bank));
 const repeatTotal = computed(() => props.repeats.reduce((s, r) => s + r.extra, 0));
+const trims = computed(() => props.files.filter((f) => f.trim));
+const confirming = ref<number | null>(null);
+const removing = ref(false);
+function trim(id: number) {
+    removing.value = true;
+    router.post(route('accounts.trim', [props.account.id, id]), {}, { preserveScroll: true, onFinish: () => ((removing.value = false), (confirming.value = null)) });
+}
+const nearTotal = computed(() => props.near.reduce((s, p) => s + p[0].amount, 0));
 const unpairedTotal = computed(() => props.unpaired.reduce((s, r) => s + r.amount, 0));
 const monthName = (ym: string) => {
     const [y, m] = ym.split('-').map(Number);
@@ -88,6 +105,35 @@ const txLink = (r: Row) => route('transactions.index', { account: props.account.
                 </CardContent>
             </Card>
 
+            <Card v-for="f in trims" :key="'trim' + f.id" class="border-amber-400 dark:border-amber-700">
+                <CardHeader class="pb-2">
+                    <CardTitle class="text-base">{{ f.file_name }} repeats older rows</CardTitle>
+                    <CardDescription>
+                        This file reaches back to {{ shortDate(f.first_date!) }}, but {{ f.trim!.file_name }} already covers up to
+                        {{ shortDate(f.trim!.until) }}. Its {{ f.trim!.rows }} {{ f.trim!.rows === 1 ? 'row' : 'rows' }} on those dates are most
+                        likely the same payments worded differently, and they add {{ money(f.trim!.total) }}.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent class="grid gap-2 text-sm">
+                    <div class="flex justify-between">
+                        <span>Without them, the app on {{ shortDate(as_of) }}</span
+                        ><span class="font-medium tabular-nums">{{ money(app_balance - f.trim!.total_to_as_of) }}</span>
+                    </div>
+                    <div v-if="props.bank !== null" class="flex justify-between" :class="app_balance - f.trim!.total_to_as_of === props.bank ? 'text-green-700 dark:text-green-400' : 'text-muted-foreground'">
+                        <span>{{ app_balance - f.trim!.total_to_as_of === props.bank ? 'That matches your bank' : 'Your bank' }}</span
+                        ><span class="tabular-nums">{{ money(props.bank) }}</span>
+                    </div>
+                    <div v-if="confirming === f.id" class="flex flex-wrap items-center gap-2">
+                        <span>Remove these {{ f.trim!.rows }} rows for good?</span>
+                        <Button size="sm" variant="destructive" :disabled="removing" @click="trim(f.id)">Yes, remove</Button>
+                        <Button size="sm" variant="outline" @click="confirming = null">Keep them</Button>
+                    </div>
+                    <div v-else>
+                        <Button size="sm" variant="outline" @click="confirming = f.id">Remove the repeated rows</Button>
+                    </div>
+                </CardContent>
+            </Card>
+
             <Card>
                 <CardHeader class="pb-2">
                     <CardTitle class="text-base">Possible repeats</CardTitle>
@@ -112,15 +158,22 @@ const txLink = (r: Row) => route('transactions.index', { account: props.account.
 
             <Card v-if="near.length">
                 <CardHeader class="pb-2">
-                    <CardTitle class="text-base">Same payment, a few days apart, from two files</CardTitle>
-                    <CardDescription>Often one payment that came in twice because the bank dated it differently in each file.</CardDescription>
+                    <CardTitle class="text-base">Same payment in two files</CardTitle>
+                    <CardDescription>
+                        Same amount within a few days, with the payee worded alike, from two different files. Banks reword and redate rows between
+                        downloads, so one of each pair is often a repeat. If it is, open the extra one and delete it. Together they add
+                        {{ money(nearTotal) }}.
+                    </CardDescription>
                 </CardHeader>
                 <CardContent class="p-0">
                     <ul class="divide-y text-sm">
-                        <li v-for="(p, i) in near" :key="i" class="flex flex-wrap items-center gap-x-3 px-6 py-2">
-                            <span class="w-52 text-muted-foreground">{{ shortDate(p[0].date) }} and {{ shortDate(p[1].date) }}</span>
-                            <span class="min-w-0 flex-1 truncate">{{ p[0].payee }}</span>
-                            <span class="tabular-nums">{{ money(p[0].amount) }}</span>
+                        <li v-for="(p, i) in near" :key="i" class="grid gap-1 px-6 py-2">
+                            <div v-for="r in p" :key="r.id" class="flex flex-wrap items-center gap-x-3">
+                                <span class="w-28 text-muted-foreground">{{ shortDate(r.date) }}</span>
+                                <span class="min-w-0 flex-1 truncate">{{ r.payee }}</span>
+                                <span class="tabular-nums">{{ money(r.amount) }}</span>
+                                <Link :href="txLink(r)" class="text-muted-foreground underline-offset-4 hover:underline">See</Link>
+                            </div>
                         </li>
                     </ul>
                 </CardContent>
