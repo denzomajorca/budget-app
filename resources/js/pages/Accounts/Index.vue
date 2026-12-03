@@ -26,7 +26,16 @@ interface Account {
     transactions_count: number;
 }
 
-const props = defineProps<{ accounts: Account[]; types: Record<string, string> }>();
+interface InvestmentRow {
+    id: number;
+    name: string;
+    kind_label: string;
+    institution: string | null;
+    value: number | null;
+    as_of: string | null;
+}
+
+const props = defineProps<{ accounts: Account[]; types: Record<string, string>; investments: InvestmentRow[] }>();
 
 const open = ref(false);
 const editing = ref<Account | null>(null);
@@ -36,7 +45,9 @@ const isDebt = computed(() => form.type === 'credit_card' || form.type === 'loan
 
 const active = computed(() => props.accounts.filter((a) => !a.is_archived));
 const archived = computed(() => props.accounts.filter((a) => a.is_archived));
-const assets = computed(() => active.value.filter((a) => a.balance > 0).reduce((s, a) => s + a.balance, 0));
+const assets = computed(() => active.value.filter((a) => a.balance > 0).reduce((s, a) => s + a.balance, 0) + invested.value);
+const asOf = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const invested = computed(() => props.investments.reduce((s, a) => s + (a.value ?? 0), 0));
 const debts = computed(() => active.value.filter((a) => a.balance < 0).reduce((s, a) => s + a.balance, 0));
 
 function startAdd() {
@@ -83,7 +94,9 @@ function destroy() {
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 class="text-xl font-semibold">Accounts</h1>
-                    <p class="text-sm text-muted-foreground">Checking, savings, credit cards and loans. Balances update as you add transactions.</p>
+                    <p class="text-sm text-muted-foreground">
+                        Checking, savings, credit cards and loans, plus your investments. Bank balances update as you add transactions.
+                    </p>
                 </div>
                 <Button @click="startAdd"><Plus class="size-4" />Add account</Button>
             </div>
@@ -149,6 +162,31 @@ function destroy() {
                                     <Link :href="route('accounts.check', a.id)" class="text-sm text-muted-foreground underline-offset-4 hover:underline">Check</Link>
                                 </template>
                             </div>
+                        </li>
+                    </ul>
+                </CardContent>
+            </Card>
+
+            <Card v-if="investments.length">
+                <CardHeader class="pb-2"
+                    ><CardTitle class="text-base">Investments</CardTitle
+                    ><CardDescription>Value from the latest statement. Manage these on the Investments page.</CardDescription></CardHeader
+                >
+                <CardContent class="p-0">
+                    <ul class="divide-y">
+                        <li v-for="a in investments" :key="a.id">
+                            <Link :href="route('investments.index', { account: a.id })" class="flex items-center gap-3 px-6 py-3 hover:bg-muted/50">
+                                <div class="min-w-0 flex-1">
+                                    <div class="truncate font-medium">{{ a.name }}</div>
+                                    <div class="truncate text-sm text-muted-foreground">
+                                        {{ a.kind_label }}<template v-if="a.institution"> · {{ a.institution }}</template>
+                                    </div>
+                                </div>
+                                <div class="text-right">
+                                    <div class="font-medium tabular-nums">{{ a.value === null ? '—' : money(a.value) }}</div>
+                                    <div class="text-sm text-muted-foreground">{{ a.as_of ? 'as of ' + asOf(a.as_of) : 'No balance yet' }}</div>
+                                </div>
+                            </Link>
                         </li>
                     </ul>
                 </CardContent>

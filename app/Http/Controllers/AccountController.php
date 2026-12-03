@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Account;
 use App\Models\Import;
+use App\Models\InvestmentAccount;
 use App\Models\Transaction;
 use App\Rules\MoneyAmount;
 use App\Support\Money;
@@ -27,6 +28,18 @@ class AccountController extends Controller
                 'transactions_count' => $a->transactions_count,
             ]),
             'types' => Account::TYPES,
+            // 401(k), IRA and other investment accounts live on the
+            // Investments page; here they show with their latest statement
+            // value so net worth includes them.
+            'investments' => InvestmentAccount::with(['balances' => fn ($q) => $q->orderByDesc('date')])->orderBy('name')->get()
+                ->map(fn (InvestmentAccount $a) => [
+                    'id' => $a->id,
+                    'name' => $a->name,
+                    'kind_label' => InvestmentAccount::KINDS[$a->kind] ?? $a->kind,
+                    'institution' => $a->institution,
+                    'value' => $a->balances->first()?->balance,
+                    'as_of' => $a->balances->first()?->date?->toDateString(),
+                ]),
         ]);
     }
 
