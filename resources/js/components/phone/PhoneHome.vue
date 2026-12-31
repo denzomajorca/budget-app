@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { accountIcon, categoryIcon } from '@/lib/categoryIcons';
-import { dayLabel, money } from '@/lib/money';
+import { dayLabel, dayOf, money } from '@/lib/money';
 import { Link } from '@inertiajs/vue3';
+import { ChevronRight, RefreshCw } from 'lucide-vue-next';
 import { computed } from 'vue';
 
 const props = defineProps<{
     accounts: { id: number; name: string; type_label: string; balance: number }[];
     investments: { id: number; name: string; kind_label: string; value: number | null }[];
     netWorth: number;
+    lastUpdated: string | null;
     recentTransactions: { id: number; date: string; payee: string; amount: number; category: string | null }[];
 }>();
 
@@ -47,6 +49,17 @@ const rows = computed(() => [
                 </div>
             </div>
         </section>
+
+        <Link :href="route('update')" class="flex min-h-[3.25rem] items-center gap-3 rounded-2xl bg-card px-3.5 py-2 active:bg-muted">
+            <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary"
+                ><RefreshCw class="size-5" aria-hidden="true"
+            /></span>
+            <span class="min-w-0 flex-1">
+                <span class="block font-semibold leading-snug">Update my accounts</span>
+                <span v-if="lastUpdated" class="block text-sm text-muted-foreground">Last updated {{ dayOf(lastUpdated) }}</span>
+            </span>
+            <ChevronRight class="size-5 text-muted-foreground" aria-hidden="true" />
+        </Link>
 
         <section>
             <div class="mb-2 flex items-baseline justify-between">

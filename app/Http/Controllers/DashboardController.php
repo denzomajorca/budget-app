@@ -52,6 +52,7 @@ class DashboardController extends Controller
             'spentThisMonth' => -$spentThisMonth,
             'monthStart' => $monthStart,
             'recentTransactions' => $recent,
+            'lastUpdated' => UpdateAccountsController::lastUpdated(),
         ]);
     }
 }

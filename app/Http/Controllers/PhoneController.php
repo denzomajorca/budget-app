@@ -16,6 +16,7 @@ class PhoneController extends Controller
     {
         return Inertia::render('More', [
             'to_review' => Transaction::where('needs_review', true)->count(),
+            'last_updated' => UpdateAccountsController::lastUpdated(),
         ]);
     }
 

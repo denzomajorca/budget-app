@@ -15,6 +15,7 @@ use App\Http\Controllers\RetirementController;
 use App\Http\Controllers\SetupController;
 use App\Http\Controllers\SpendingController;
 use App\Http\Controllers\TransactionController;
+use App\Http\Controllers\UpdateAccountsController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard')->name('home');
@@ -67,6 +68,7 @@ Route::middleware('auth')->group(function () {
     Route::get('retirement', [RetirementController::class, 'index'])->name('retirement.index');
     Route::put('retirement', [RetirementController::class, 'update'])->name('retirement.update');
     Route::delete('retirement', [RetirementController::class, 'reset'])->name('retirement.reset');
+    Route::get('update', UpdateAccountsController::class)->name('update');
     Route::get('import', [ImportController::class, 'index'])->name('imports.index');
     Route::post('import/preview', [ImportController::class, 'preview'])->name('imports.preview');
     Route::post('import', [ImportController::class, 'store'])->name('imports.store');

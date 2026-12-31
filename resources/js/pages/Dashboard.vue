@@ -17,6 +17,7 @@ defineProps<{
     budget: { budgeted: number; spent: number; over: { name: string; over: number }[] };
     spentThisMonth: number;
     monthStart: string;
+    lastUpdated: string | null;
     recentTransactions: { id: number; date: string; payee: string; amount: number; account: string | null; category: string | null }[];
 }>();
 </script>
@@ -30,6 +31,7 @@ defineProps<{
             :accounts="accounts"
             :investments="investmentAccounts"
             :net-worth="netWorth"
+            :last-updated="lastUpdated"
             :recent-transactions="recentTransactions"
         />
         <div class="mx-auto hidden w-full max-w-6xl flex-1 flex-col gap-4 p-4 md:flex">

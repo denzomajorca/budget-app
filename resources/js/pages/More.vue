@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AppLayout from '@/layouts/AppLayout.vue';
+import { dayOf } from '@/lib/money';
 import { Head, Link } from '@inertiajs/vue3';
 import {
     BarChart3,
@@ -11,15 +12,17 @@ import {
     LineChart,
     ListChecks,
     LogOut,
+    RefreshCw,
     Settings,
     Sunset,
     Tags,
+    type LucideIcon,
 } from 'lucide-vue-next';
 import { computed } from 'vue';
 
-const props = defineProps<{ to_review: number }>();
+const props = defineProps<{ to_review: number; last_updated: string | null }>();
 
-const groups = computed(() => [
+const groups = computed<{ title: string; href: string; icon: LucideIcon; note?: string }[][]>(() => [
     ...(props.to_review
         ? [
               [
@@ -31,6 +34,14 @@ const groups = computed(() => [
               ],
           ]
         : []),
+    [
+        {
+            title: 'Update my accounts',
+            href: '/update',
+            icon: RefreshCw,
+            note: props.last_updated ? 'Last updated ' + dayOf(props.last_updated) : undefined,
+        },
+    ],
     [
         { title: 'Accounts', href: '/accounts', icon: Landmark },
         { title: 'Spending', href: '/spending', icon: BarChart3 },
@@ -57,7 +68,10 @@ const groups = computed(() => [
                         <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary"
                             ><component :is="m.icon" class="size-5" aria-hidden="true"
                         /></span>
-                        <span class="flex-1 font-semibold">{{ m.title }}</span>
+                        <span class="flex-1"
+                            ><span class="block font-semibold leading-snug">{{ m.title }}</span
+                            ><span v-if="m.note" class="block text-sm text-muted-foreground">{{ m.note }}</span></span
+                        >
                         <ChevronRight class="size-5 text-muted-foreground" aria-hidden="true" />
                     </Link>
                 </li>

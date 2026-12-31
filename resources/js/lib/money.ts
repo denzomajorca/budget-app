@@ -17,6 +17,14 @@ export function shortDate(iso: string): string {
     return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+/** The day of a saved moment, on this device's clock: "Dec 28", with the year when it isn't this one. */
+export function dayOf(moment: string): string {
+    const d = new Date(moment);
+    const now = new Date();
+    if (d.toDateString() === now.toDateString()) return 'today';
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+}
+
 export function today(): string {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

@@ -3,7 +3,17 @@ import NativeSelect from '@/components/NativeSelect.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { guessAccount, type MatchAccount, type MatchCounts } from '@/lib/batch';
-import { guessDateFormat, guessMapping, headerRowIndex, readFile, toRows, type ParsedRow, type Settings, type Table } from '@/lib/importer';
+import {
+    guessDateFormat,
+    guessMapping,
+    headerRowIndex,
+    parseAmount,
+    readFile,
+    toRows,
+    type ParsedRow,
+    type Settings,
+    type Table,
+} from '@/lib/importer';
 import { shortDate } from '@/lib/money';
 import { router } from '@inertiajs/vue3';
 import { FileText } from 'lucide-vue-next';
@@ -24,6 +34,7 @@ interface Item {
     usedSaved: boolean;
     rows: ParsedRow[];
     counts: MatchCounts | null;
+    countedSign: string;
     include: boolean;
 }
 const items = reactive<Item[]>([]);
@@ -43,15 +54,23 @@ function settingsFor(it: Item, accountId: number | null): { settings: Settings; 
     const twin = accountId === null ? props.accounts.find((a) => sameHeaders(a.import_settings, it.headers))?.import_settings : null;
     if (twin) return { settings: JSON.parse(JSON.stringify(twin)), saved: false };
     const mapping = guessMapping(it.headers);
+    // Some card files, American Express for one, list charges as positive amounts.
+    const flipped = !!acct?.is_debt && mostlyPositive(it, mapping);
     return {
         settings: {
             mapping,
             headers: [...it.headers],
             dateFormat: guessDateFormat(it.body.slice(0, 200).map((r) => r[mapping.date] ?? null)),
-            sign: saved?.sign ?? 'neg-out',
+            sign: flipped ? 'pos-out' : (saved?.sign ?? 'neg-out'),
         },
         saved: false,
     };
+}
+
+function mostlyPositive(it: Item, mapping: Settings['mapping']): boolean {
+    if (mapping.amount < 0) return false;
+    const amounts = it.body.map((r) => parseAmount(r[mapping.amount])).filter((n) => !!n);
+    return amounts.length > 0 && amounts.filter((n) => n! > 0).length > amounts.length * 0.6;
 }
 
 function columnsProblem(s: Settings | null): string {
@@ -94,6 +113,37 @@ function xsrf(): string {
     return m ? decodeURIComponent(m[1]) : '';
 }
 
+/** Asks the server which rows each account already has. */
+async function count(list: Item[]) {
+    const res = await fetch(route('imports.match'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-XSRF-TOKEN': xsrf(), 'X-Requested-With': 'XMLHttpRequest' },
+        body: JSON.stringify({
+            files: list.map((it) => ({
+                rows: good(it).map((r) => ({ date: r.date, amount: r.amount, payee: r.payee, category: r.category || null })),
+            })),
+        }),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message ?? 'The server could not check these files.');
+    list.forEach((it, i) => {
+        it.counts = json.files[i];
+        it.countedSign = it.settings!.sign;
+    });
+    return json.new_categories as string[];
+}
+/** The account decides how amounts are read, so a file whose signs flipped is counted again. */
+async function recount(list: Item[]) {
+    const stale = list.filter((it) => it.accountId !== null && !problem(it) && it.settings!.sign !== it.countedSign);
+    if (!stale.length) return;
+    try {
+        await count(stale);
+        stale.forEach((it) => (it.include = fresh(it) > 0));
+    } catch (e) {
+        error.value = (e as Error).message;
+    }
+}
+
 onMounted(async () => {
     for (const file of props.files) {
         const it: Item = {
@@ -108,6 +158,7 @@ onMounted(async () => {
             usedSaved: false,
             rows: [],
             counts: null,
+            countedSign: '',
             include: false,
         };
         try {
@@ -126,24 +177,7 @@ onMounted(async () => {
     const readable = items.filter((it) => !it.readError && !columnsProblem(it.settings) && good(it).length);
     try {
         if (readable.length) {
-            const res = await fetch(route('imports.match'), {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Accept: 'application/json',
-                    'X-XSRF-TOKEN': xsrf(),
-                    'X-Requested-With': 'XMLHttpRequest',
-                },
-                body: JSON.stringify({
-                    files: readable.map((it) => ({
-                        rows: good(it).map((r) => ({ date: r.date, amount: r.amount, payee: r.payee, category: r.category || null })),
-                    })),
-                }),
-            });
-            const json = await res.json();
-            if (!res.ok) throw new Error(json.message ?? 'The server could not check these files.');
-            readable.forEach((it, i) => (it.counts = json.files[i]));
-            newCategories.value = json.new_categories;
+            newCategories.value = await count(readable);
         }
     } catch (e) {
         error.value = (e as Error).message;
@@ -154,6 +188,7 @@ onMounted(async () => {
         it.reason = g.reason;
         apply(it, g.accountId);
     }
+    await recount(items);
     loading.value = false;
 });
 
@@ -161,6 +196,7 @@ function choose(it: Item, v: string | number | null) {
     const id = v === '' || v === null ? null : Number(v);
     apply(it, id);
     it.reason = id === null ? 'Pick the account for this file' : 'You picked this';
+    recount([it]);
 }
 
 const chosen = computed(() => items.filter((it) => it.include && it.accountId && !problem(it)));
@@ -199,7 +235,7 @@ function commit() {
 <template>
     <Card>
         <CardHeader>
-            <CardTitle class="text-base">{{ files.length }} files</CardTitle>
+            <CardTitle class="text-base">{{ files.length }} {{ files.length === 1 ? 'file' : 'files' }}</CardTitle>
             <CardDescription>
                 <template v-if="loading">Reading the files and matching each one to an account…</template>
                 <template v-else>Each file is matched to an account. Check the matches, change any that are wrong, then import.</template>
@@ -228,6 +264,9 @@ function commit() {
                             </template>
                             <template v-else>
                                 <p class="text-sm text-muted-foreground">{{ good(it).length }} transactions, {{ range(it) }}</p>
+                                <p v-if="it.accountId && it.settings?.sign === 'pos-out'" class="text-sm text-muted-foreground">
+                                    This file lists charges as positive amounts. They are added as money out.
+                                </p>
                                 <p v-if="it.accountId" class="text-sm">
                                     <span class="font-medium">{{ fresh(it) }} new</span
                                     ><template v-if="already(it) && !includeDuplicates">, {{ already(it) }} already there and skipped</template>

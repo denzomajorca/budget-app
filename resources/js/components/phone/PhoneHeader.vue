@@ -11,7 +11,13 @@ const page = usePage();
 const path = computed(() => page.url.split(/[?#]/)[0]);
 const isTab = computed(() => ['/dashboard', '/transactions', '/budgets', '/more'].includes(path.value));
 /** Pages inside a section go back to it; the sections themselves go back to More. */
-const back = computed(() => (path.value.startsWith('/accounts/') ? { title: 'Accounts', href: '/accounts' } : { title: 'More', href: '/more' }));
+const back = computed(() =>
+    path.value === '/update'
+        ? { title: 'Home', href: '/dashboard' }
+        : path.value.startsWith('/accounts/')
+          ? { title: 'Accounts', href: '/accounts' }
+          : { title: 'More', href: '/more' },
+);
 const title = computed(() => {
     if (path.value === '/dashboard') return 'Home';
     if (path.value.startsWith('/accounts/')) return 'Check balance';
