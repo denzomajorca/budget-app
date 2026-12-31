@@ -98,7 +98,7 @@ html {
 @media screen and (max-width: 767px) {
     /* Text follows --text-scale; buttons and rows keep a size that is easy to tap. */
     html {
-        --text-scale: 0.8125;
+        --text-scale: var(--phone-text, 0.9);
         font-size: 16px;
         -webkit-text-size-adjust: 100%;
         -webkit-tap-highlight-color: transparent;

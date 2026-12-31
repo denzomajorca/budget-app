@@ -22,6 +22,12 @@
                 var look = saved || (matchMedia('(max-width: 767px)').matches ? 'dark' : 'system');
                 var dark = look === 'dark' || (look === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
                 document.documentElement.classList.toggle('dark', dark);
+
+                // Phone text size from More; same rule as lib/textSize.ts
+                try {
+                    var size = Number(localStorage.getItem('phone-text'));
+                    if (size >= 0.75 && size <= 1.2) document.documentElement.style.setProperty('--phone-text', size);
+                } catch (e) {}
             })();
         </script>
         <title inertia>{{ config('app.name', 'Budget') }}</title>

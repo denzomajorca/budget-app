@@ -37,7 +37,7 @@ const rows = computed(() => [
     <div class="flex flex-col gap-6 px-4 pt-2">
         <section class="rounded-2xl bg-card p-4">
             <div class="text-muted-foreground">Net worth</div>
-            <div class="text-[calc(1.55rem*var(--text-scale))] font-bold tabular-nums leading-tight tracking-tight">{{ money(netWorth) }}</div>
+            <div class="text-[calc(1.4rem*var(--text-scale))] font-bold tabular-nums leading-tight tracking-tight">{{ money(netWorth) }}</div>
             <div class="mt-3 grid grid-cols-2 gap-3 border-t pt-3">
                 <div>
                     <div class="text-sm text-muted-foreground">You have</div>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AppLayout from '@/layouts/AppLayout.vue';
 import { dayOf } from '@/lib/money';
+import { DEFAULT_TEXT_SIZE, savedTextSize, saveTextSize, TEXT_SIZES } from '@/lib/textSize';
 import { Head, Link } from '@inertiajs/vue3';
 import {
     BarChart3,
@@ -18,9 +19,15 @@ import {
     Tags,
     type LucideIcon,
 } from 'lucide-vue-next';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 
 const props = defineProps<{ to_review: number; last_updated: string | null }>();
+
+const size = ref(savedTextSize());
+function resize(i: number) {
+    size.value = i;
+    saveTextSize(i);
+}
 
 const groups = computed<{ title: string; href: string; icon: LucideIcon; note?: string }[][]>(() => [
     ...(props.to_review
@@ -76,6 +83,29 @@ const groups = computed<{ title: string; href: string; icon: LucideIcon; note?: 
                     </Link>
                 </li>
             </ul>
+            <div class="rounded-2xl bg-card px-3.5 py-3 md:hidden">
+                <div class="flex min-h-[1.75rem] items-center justify-between">
+                    <label for="text-size" class="font-semibold">Text size</label>
+                    <button v-if="size !== DEFAULT_TEXT_SIZE" type="button" class="-my-2 py-2 text-primary" @click="resize(DEFAULT_TEXT_SIZE)">
+                        Reset
+                    </button>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="text-[13px] font-semibold text-muted-foreground" aria-hidden="true">A</span>
+                    <input
+                        id="text-size"
+                        type="range"
+                        min="0"
+                        :max="TEXT_SIZES.length - 1"
+                        step="1"
+                        :value="size"
+                        :aria-valuetext="`Size ${size + 1} of ${TEXT_SIZES.length}`"
+                        class="h-11 min-w-0 flex-1 touch-manipulation accent-primary"
+                        @input="resize(Number(($event.target as HTMLInputElement).value))"
+                    />
+                    <span class="text-[22px] font-semibold text-muted-foreground" aria-hidden="true">A</span>
+                </div>
+            </div>
             <Link
                 method="post"
                 :href="route('logout')"

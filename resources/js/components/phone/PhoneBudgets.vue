@@ -68,7 +68,7 @@ const over = (l: Sums) => l.budget !== null && l.spent > l.budget;
     <div class="flex flex-col gap-4">
         <section class="rounded-2xl bg-card p-4">
             <div
-                class="text-[calc(1.55rem*var(--text-scale))] font-bold tabular-nums leading-tight tracking-tight"
+                class="text-[calc(1.4rem*var(--text-scale))] font-bold tabular-nums leading-tight tracking-tight"
                 :class="left < 0 ? 'text-red-600 dark:text-red-400' : ''"
             >
                 {{ money(Math.abs(left)) }} {{ left < 0 ? 'over' : 'left' }}
