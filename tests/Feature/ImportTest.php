@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Account;
 use App\Models\Category;
 use App\Models\Import;
+use App\Models\InvestmentAccount;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Support\CategoryPath;
@@ -93,7 +94,7 @@ class ImportTest extends TestCase
         $this->post('/import', ['account_id' => $this->card->id, 'file_name' => 'a.csv', 'rows' => $this->rows()]);
         Transaction::create(['account_id' => $this->card->id, 'date' => '2025-11-01', 'payee' => 'Typed in', 'amount' => -100]);
 
-        $this->delete('/import/'.Import::first()->id)->assertRedirect('/import');
+        $this->delete('/import/'.Import::first()->id)->assertRedirect('/update');
         $this->assertSame(['Typed in'], Transaction::pluck('payee')->all());
         $this->assertSame(0, Import::count());
     }
@@ -125,9 +126,27 @@ class ImportTest extends TestCase
         $this->assertSame(100000 - 2500, $checking->fresh()->balance());
     }
 
-    public function test_import_page_loads()
+    public function test_the_old_import_page_leads_to_update_my_accounts()
     {
-        $this->get('/import')->assertOk();
+        $this->get('/import')->assertRedirect('/update');
+        $this->get('/import?done=5')->assertRedirect('/update?done=5');
+        $this->get('/update')->assertOk();
+    }
+
+    public function test_recent_imports_list_bank_and_investment_files_together_newest_first()
+    {
+        $this->post('/import', ['account_id' => $this->card->id, 'file_name' => 'card.csv', 'rows' => $this->rows()]);
+        $k = InvestmentAccount::create(['name' => 'My 401(k)', 'institution' => 'John Hancock', 'kind' => '401k']);
+        $this->travel(1)->minutes();
+        $this->from('/update')->post('/investments/import', ['account_id' => $k->id, 'file_name' => 'jh.csv', 'type' => 'activity', 'rows' => [
+            ['date' => '2026-10-02', 'kind' => 'employee', 'description' => 'Contribution', 'amount' => 5000],
+        ]])->assertRedirect('/update');
+
+        $page = $this->get('/update')->viewData('page')['props'];
+        $this->assertSame(['jh.csv', 'card.csv'], array_column($page['imports'], 'file_name'));
+        $this->assertSame([true, false], array_column($page['imports'], 'investment'));
+        $this->assertSame([1, 6], array_column($page['imports'], 'rows'));
+        $this->assertSame('My 401(k)', $page['investmentAccounts'][0]['name']);
     }
 
     public function test_match_finds_the_account_that_already_has_the_rows()
@@ -170,7 +189,7 @@ class ImportTest extends TestCase
         $this->assertSame(2, $card->rows_skipped);
         $this->assertNull(Import::where('file_name', 'old.csv')->first());
 
-        $page = $this->get('/import?batch='.Import::where('file_name', 'card.csv')->value('id').','.Import::where('file_name', 'checking.csv')->value('id'))
+        $page = $this->get('/update?batch='.Import::where('file_name', 'card.csv')->value('id').','.Import::where('file_name', 'checking.csv')->value('id'))
             ->assertOk()->viewData('page')['props'];
         $this->assertCount(2, $page['batch']);
     }

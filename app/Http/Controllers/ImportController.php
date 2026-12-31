@@ -16,8 +16,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Inertia\Inertia;
-use Inertia\Response;
 
 /**
  * Bank files are read in the browser (CSV, XLS, XLSX). The browser sends
@@ -29,21 +27,6 @@ class ImportController extends Controller
     public const MAX_ROWS = 10000;
 
     public const MAX_FILES = 20;
-
-    public function index(Request $request): Response
-    {
-        $done = $request->integer('done') ? Import::with('account')->find($request->integer('done')) : null;
-        $batchIds = array_slice(array_filter(array_map('intval', explode(',', (string) $request->query('batch', '')))), 0, self::MAX_FILES);
-        $batch = $batchIds ? Import::with('account:id,name')->whereIn('id', $batchIds)->orderBy('id')->get()->map(fn (Import $i) => self::presentImport($i)) : [];
-
-        return Inertia::render('Import/Index', [
-            'accounts' => Account::withBalance()->where('is_archived', false)->orderBy('name')->get()
-                ->map(fn (Account $a) => AccountController::present($a) + ['import_settings' => $a->import_settings]),
-            'imports' => Import::with('account:id,name')->latest('id')->limit(10)->get()->map(fn (Import $i) => self::presentImport($i)),
-            'batch' => $batch,
-            'done' => $done ? self::presentImport($done) + ['account' => AccountController::present(Account::withBalance()->find($done->account_id))] : null,
-        ]);
-    }
 
     /** Marks rows already in the account and lists categories that would be created. */
     public function preview(Request $request): JsonResponse
@@ -147,7 +130,7 @@ class ImportController extends Controller
 
         $count = $ids ? Import::whereIn('id', $ids)->sum('rows_imported') : 0;
 
-        return redirect()->route('imports.index', $ids ? ['batch' => implode(',', $ids)] : [])
+        return redirect()->route('update', $ids ? ['batch' => implode(',', $ids)] : [])
             ->with('status', $ids ? $count.' transactions imported from '.count($ids).' '.(count($ids) === 1 ? 'file' : 'files').'.' : 'Nothing new to import: every row was already there.');
     }
 
@@ -159,7 +142,7 @@ class ImportController extends Controller
         $import = $this->importInto($account, $data['file_name'], $data['rows'], (int) ($data['skipped'] ?? 0), $data['settings'] ?? null);
         Transfers::pair();
 
-        return redirect()->route('imports.index', ['done' => $import->id])
+        return redirect()->route('update', ['done' => $import->id])
             ->with('status', $import->rows_imported.' transactions imported.');
     }
 
@@ -253,7 +236,7 @@ class ImportController extends Controller
             $import->delete();
         });
 
-        return redirect()->route('imports.index')->with('status', 'Import undone.');
+        return redirect()->route('update')->with('status', 'Import undone.');
     }
 
     public static function presentImport(Import $i): array

@@ -16,6 +16,7 @@ use App\Http\Controllers\SetupController;
 use App\Http\Controllers\SpendingController;
 use App\Http\Controllers\TransactionController;
 use App\Http\Controllers\UpdateAccountsController;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard')->name('home');
@@ -69,7 +70,8 @@ Route::middleware('auth')->group(function () {
     Route::put('retirement', [RetirementController::class, 'update'])->name('retirement.update');
     Route::delete('retirement', [RetirementController::class, 'reset'])->name('retirement.reset');
     Route::get('update', UpdateAccountsController::class)->name('update');
-    Route::get('import', [ImportController::class, 'index'])->name('imports.index');
+    // The old Import page is now part of "Update my accounts"; saved links and bookmarks still work.
+    Route::get('import', fn (Request $request) => redirect()->route('update', $request->query()));
     Route::post('import/preview', [ImportController::class, 'preview'])->name('imports.preview');
     Route::post('import', [ImportController::class, 'store'])->name('imports.store');
     Route::post('import/match', [ImportController::class, 'match'])->name('imports.match');

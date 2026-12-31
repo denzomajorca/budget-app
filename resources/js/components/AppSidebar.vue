@@ -9,7 +9,6 @@ import {
     BarChart3,
     CalendarClock,
     FileText,
-    FileUp,
     Landmark,
     LayoutGrid,
     LineChart,
@@ -35,7 +34,6 @@ const mainNavItems: NavItem[] = [
     { title: 'Retirement', href: '/retirement', icon: Sunset },
     { title: 'Reports', href: '/reports', icon: FileText },
     { title: 'Update my accounts', href: '/update', icon: RefreshCw },
-    { title: 'Import', href: '/import', icon: FileUp },
     { title: 'Categories', href: '/categories', icon: Tags },
 ];
 </script>
