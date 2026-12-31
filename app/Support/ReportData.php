@@ -45,7 +45,7 @@ class ReportData
     {
         $ym = self::monthExpr();
         $out = array_fill_keys(self::monthKeys($from, $to), ['income' => 0, 'spending' => 0]);
-        Transaction::leftJoin('categories', 'categories.id', '=', 'transactions.category_id')
+        Transaction::lines()->leftJoin('categories', 'categories.id', '=', 'transactions.category_id')
             ->whereDate('transactions.date', '>=', $from->toDateString())
             ->whereDate('transactions.date', '<=', $to->toDateString())
             ->where(fn ($q) => $q->whereNull('transactions.category_id')->orWhereIn('categories.kind', ['income', 'expense']))
@@ -77,7 +77,7 @@ class ReportData
     /** Spending per main category (subcategories included), biggest first. */
     public static function byCategory(Carbon $from, Carbon $to): array
     {
-        $rows = Transaction::leftJoin('categories as c', 'c.id', '=', 'transactions.category_id')
+        $rows = Transaction::lines()->leftJoin('categories as c', 'c.id', '=', 'transactions.category_id')
             ->leftJoin('categories as p', 'p.id', '=', 'c.parent_id')
             ->whereDate('transactions.date', '>=', $from->toDateString())
             ->whereDate('transactions.date', '<=', $to->toDateString())
@@ -99,19 +99,19 @@ class ReportData
      */
     public static function payees(Carbon $from, Carbon $to): array
     {
-        $rows = Transaction::leftJoin('categories as c', 'c.id', '=', 'transactions.category_id')
+        $rows = Transaction::lines()->leftJoin('categories as c', 'c.id', '=', 'transactions.category_id')
             ->leftJoin('categories as p', 'p.id', '=', 'c.parent_id')
             ->whereDate('transactions.date', '>=', $from->toDateString())
             ->whereDate('transactions.date', '<=', $to->toDateString())
             ->where(fn ($q) => $q->whereNull('transactions.category_id')->orWhere('c.kind', 'expense'))
-            ->get(['transactions.payee', 'transactions.amount', 'transactions.date', DB::raw('coalesce(p.name, c.name) as main')]);
+            ->get(['transactions.id', 'transactions.payee', 'transactions.amount', 'transactions.date', DB::raw('coalesce(p.name, c.name) as main')]);
         $groups = [];
         foreach ($rows as $r) {
             $key = mb_strtolower(preg_replace('/\s+/', ' ', trim($r->payee)));
             $g = &$groups[$key];
-            $g ??= ['names' => [], 'count' => 0, 'total' => 0, 'last' => null, 'mains' => []];
+            $g ??= ['names' => [], 'ids' => [], 'total' => 0, 'last' => null, 'mains' => []];
             $g['names'][$r->payee] = ($g['names'][$r->payee] ?? 0) + 1;
-            $g['count']++;
+            $g['ids'][$r->id] = true; // parts of one split charge are one payment
             $g['total'] -= (int) $r->amount;
             $d = Carbon::parse($r->date)->toDateString();
             $g['last'] = max($g['last'] ?? $d, $d);
@@ -126,11 +126,12 @@ class ReportData
             }
             arsort($g['names']);
             arsort($g['mains']);
+            $count = count($g['ids']);
             $out[] = [
                 'payee' => array_key_first($g['names']),
-                'count' => $g['count'],
+                'count' => $count,
                 'total' => $g['total'],
-                'average' => (int) round($g['total'] / $g['count']),
+                'average' => (int) round($g['total'] / $count),
                 'last' => $g['last'],
                 'category' => array_key_first($g['mains']),
             ];

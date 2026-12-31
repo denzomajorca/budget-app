@@ -20,7 +20,7 @@ class BudgetGuess
     {
         $out = [];
         $since = $today->copy()->subMonthsNoOverflow(13)->toDateString();
-        $rows = Transaction::whereNotNull('category_id')->where('amount', '<', 0)
+        $rows = Transaction::lines()->whereNotNull('category_id')->where('amount', '<', 0)
             ->whereDate('date', '>=', $since)
             ->orderBy('date')
             ->get(['category_id', 'date', 'amount']);

@@ -75,6 +75,7 @@ class Transfers
 
         $open = Transaction::whereNull('transfer_id')->where('transfer_outside', false)
             ->where('amount', '!=', 0)
+            ->notSplit()
             ->where(fn ($q) => $q->whereNull('category_id')->orWhereIn('category_id', $transferIds))
             ->orderBy('date')->orderBy('id')
             ->get(['id', 'account_id', 'date', 'amount', 'category_id']);
@@ -138,6 +139,7 @@ class Transfers
         return Transaction::with(['account:id,name', 'category.parent'])
             ->where('account_id', '!=', $t->account_id)
             ->where('amount', -$t->amount)
+            ->notSplit()
             ->whereNull('transfer_id')
             ->whereBetween('date', [$t->date->copy()->subDays(self::SUGGEST_DAYS)->format('Y-m-d'), $t->date->copy()->addDays(self::SUGGEST_DAYS)->format('Y-m-d')])
             ->get()

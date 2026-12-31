@@ -11,6 +11,12 @@ export function centsToInput(cents: number): string {
     return (Math.abs(cents) / 100).toFixed(2);
 }
 
+/** A typed amount to cents, ignoring its sign: "$1,234.5" -> 123450. Nothing usable gives 0. */
+export function toCents(typed: string): number {
+    const n = Number(String(typed).replace(/[^\d.]/g, ''));
+    return Number.isFinite(n) ? Math.round(n * 100) : 0;
+}
+
 /** "2026-11-26" -> "Nov 26, 2026" without time zone shifts. */
 export function shortDate(iso: string): string {
     const [y, m, d] = iso.split('-').map(Number);

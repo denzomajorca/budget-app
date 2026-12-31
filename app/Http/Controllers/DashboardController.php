@@ -17,19 +17,19 @@ class DashboardController extends Controller
             ->map(fn (Account $a) => AccountController::present($a));
 
         $monthStart = now()->startOfMonth()->toDateString();
-        $spentThisMonth = (int) Transaction::whereDate('date', '>=', $monthStart)
+        $spentThisMonth = (int) Transaction::lines()->whereDate('date', '>=', $monthStart)
             ->where('amount', '<', 0)
             ->where(fn ($q) => $q->whereNull('category_id')->orWhereHas('category', fn ($c) => $c->where('kind', 'expense')))
             ->sum('amount');
 
-        $recent = Transaction::with(['account:id,name', 'category.parent'])->orderByDesc('date')->orderByDesc('id')->limit(10)->get()
+        $recent = Transaction::with(['account:id,name', 'category.parent'])->withSplits()->orderByDesc('date')->orderByDesc('id')->limit(10)->get()
             ->map(fn (Transaction $t) => [
                 'id' => $t->id,
                 'date' => $t->date->format('Y-m-d'),
                 'payee' => $t->payee,
                 'amount' => $t->amount,
                 'account' => $t->account?->name,
-                'category' => $t->category?->label(),
+                'category' => $t->categoryText(),
             ]);
 
         $budget = (new BudgetMonth(now()->format('Y-m')))->build();

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Category;
 use App\Models\Transaction;
+use App\Models\TransactionSplit;
 use App\Support\Transfers;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,7 +18,7 @@ class CategoryController extends Controller
 {
     public function index(): Response
     {
-        $counts = Transaction::select('category_id', DB::raw('count(*) as n'))->groupBy('category_id')->pluck('n', 'category_id');
+        $counts = Transaction::lines()->select('category_id', DB::raw('count(distinct id) as n'))->groupBy('category_id')->pluck('n', 'category_id');
         $mains = Category::whereNull('parent_id')->with('children')->orderByRaw(Category::KIND_ORDER)->orderBy('name')->get();
 
         return Inertia::render('Categories/Index', [
@@ -75,6 +76,9 @@ class CategoryController extends Controller
 
         DB::transaction(function () use ($category, $ids, $request) {
             Transaction::whereIn('category_id', $ids)->update(['category_id' => $request->integer('move_to') ?: null]);
+            if (TransactionSplit::ready()) {
+                TransactionSplit::whereIn('category_id', $ids)->update(['category_id' => $request->integer('move_to') ?: null]);
+            }
             Category::where('parent_id', $category->id)->delete();
             $category->delete();
         });

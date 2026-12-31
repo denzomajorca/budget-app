@@ -50,7 +50,7 @@ class MonthlyController extends Controller
 
         $monthExpr = DB::connection()->getDriverName() === 'sqlite' ? "strftime('%Y-%m', date)" : "DATE_FORMAT(date, '%Y-%m')";
         $sums = []; // [category id or 0 for none][Y-m] => cents
-        Transaction::whereDate('date', '>=', $from->toDateString())
+        Transaction::lines()->whereDate('date', '>=', $from->toDateString())
             ->whereDate('date', '<=', $to->copy()->endOfMonth()->toDateString())
             ->groupBy('category_id', DB::raw($monthExpr))
             ->select('category_id', DB::raw("$monthExpr as ym"), DB::raw('sum(amount) as total'))
