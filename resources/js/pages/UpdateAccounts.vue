@@ -64,7 +64,8 @@ interface AccountRow {
     id: number;
     investment: boolean;
     name: string;
-    current: boolean;
+    /** empty: no transactions at all; due: has some, but no recent file. */
+    status: 'current' | 'due' | 'empty';
     records_to: string | null;
     last: RecentImport | null;
     /** The file that Undo takes out: the last one that added something. */
@@ -85,12 +86,17 @@ const props = defineProps<{
 /** Banks opened on this visit, shown with a tick. */
 const opened = ref<string[]>([]);
 
+const STATUS = {
+    current: { label: 'Up to date', look: 'bg-emerald-600/15 text-emerald-700 dark:text-emerald-400' },
+    due: { label: 'Update needed', look: 'bg-amber-500/15 text-amber-800 dark:text-amber-400' },
+    empty: { label: 'Needs a file', look: 'bg-red-600/15 text-red-700 dark:text-red-400' },
+};
 const groups = computed(() => [
     ...props.banks.map((b) => ({ name: b.name, url: b.url as string | null, rows: b.rows })),
     ...(props.others.length ? [{ name: 'Other accounts', url: null, rows: props.others }] : []),
 ]);
 const allRows = computed(() => groups.value.flatMap((g) => g.rows));
-const currentCount = computed(() => allRows.value.filter((a) => a.current).length);
+const currentCount = computed(() => allRows.value.filter((a) => a.status === 'current').length);
 const linkTo = (i: RecentImport) => (i.investment ? route('investments.index') : route('transactions.index', { import: i.id }));
 
 const step = ref<'file' | 'columns' | 'preview' | 'batch'>('file');
@@ -522,7 +528,12 @@ const rowsWord = (i: RecentImport) => (i.investment ? 'row' : 'transaction') + (
                             <tr class="border-t bg-muted/50">
                                 <th colspan="5" scope="rowgroup" class="px-3 py-2 text-left font-semibold xl:px-4">{{ g.name }}</th>
                                 <td class="px-3 py-2 text-right xl:px-4">
-                                    <Button v-if="g.url" as-child size="sm" variant="outline"
+                                    <Button
+                                        v-if="g.url"
+                                        as-child
+                                        size="sm"
+                                        :variant="opened.includes(g.name) ? 'outline' : 'default'"
+                                        :class="!opened.includes(g.name) && 'bg-blue-600 text-white hover:bg-blue-700'"
                                         ><a
                                             :href="g.url"
                                             target="_blank"
@@ -539,12 +550,8 @@ const rowsWord = (i: RecentImport) => (i.investment ? 'row' : 'transaction') + (
                                     <td class="px-3 py-2 xl:px-4">
                                         <span
                                             class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-sm font-semibold"
-                                            :class="
-                                                a.current
-                                                    ? 'bg-emerald-600/15 text-emerald-700 dark:text-emerald-400'
-                                                    : 'bg-amber-500/15 text-amber-800 dark:text-amber-400'
-                                            "
-                                            >{{ a.current ? 'Up to date' : 'Needs a file' }}</span
+                                            :class="STATUS[a.status].look"
+                                            >{{ STATUS[a.status].label }}</span
                                         >
                                     </td>
                                     <td class="whitespace-nowrap px-3 py-2 xl:px-4">

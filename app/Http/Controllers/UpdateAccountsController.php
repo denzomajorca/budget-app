@@ -100,7 +100,11 @@ class UpdateAccountsController extends Controller
             'id' => $a['id'],
             'investment' => $a['investment'],
             'name' => $a['name'],
-            'current' => $a['file'] !== null && $a['file']->created_at->gte(now()->subDays($a['investment'] ? self::INVESTMENT_DAYS : self::BANK_DAYS)),
+            'status' => match (true) {
+                $a['records_to'] === null => 'empty',
+                $a['file'] !== null && $a['file']->created_at->gte(now()->subDays($a['investment'] ? self::INVESTMENT_DAYS : self::BANK_DAYS)) => 'current',
+                default => 'due',
+            },
             'records_to' => $a['records_to'],
             'last' => $a['file'] ? self::file($a['file']) : null,
             'undo' => $a['undo'] ? self::file($a['undo']) : null,

@@ -136,21 +136,21 @@ class ImportTest extends TestCase
     public function test_checklist_shows_each_accounts_last_file_and_whether_it_is_up_to_date()
     {
         $row = fn () => $this->get('/update')->viewData('page')['props']['banks'][0]['rows'][0];
-        $this->assertFalse($row()['current']);
+        $this->assertSame('empty', $row()['status']);
         $this->assertNull($row()['last']);
 
         $this->travelTo('2026-12-10 12:00');
         $this->post('/import', ['account_id' => $this->card->id, 'file_name' => 'a.csv', 'rows' => $this->rows()]);
-        $this->assertTrue($row()['current']);
+        $this->assertSame('current', $row()['status']);
         $this->assertSame(6, $row()['last']['rows']);
         $this->assertSame(max(array_column($this->rows(), 'date')), $row()['records_to']);
 
         $this->travelTo('2026-12-20 12:00');
-        $this->assertFalse($row()['current'], 'a bank file older than a week');
+        $this->assertSame('due', $row()['status'], 'a bank file older than a week');
 
         // The same file again adds nothing, but the account was checked.
         $this->post('/import/batch', ['files' => [['account_id' => $this->card->id, 'file_name' => 'b.csv', 'rows' => $this->rows()]]]);
-        $this->assertTrue($row()['current']);
+        $this->assertSame('current', $row()['status']);
         $this->assertSame(0, $row()['last']['rows']);
         $this->assertSame(6, Transaction::count());
         $page = $this->get('/update')->viewData('page')['props'];
@@ -162,7 +162,7 @@ class ImportTest extends TestCase
         $this->delete('/import/'.$row()['undo']['id']);
         $this->assertSame(0, Transaction::count());
         $this->assertNull($row()['last']);
-        $this->assertFalse($row()['current']);
+        $this->assertSame('empty', $row()['status']);
     }
 
     public function test_recent_imports_list_bank_and_investment_files_together_newest_first()
