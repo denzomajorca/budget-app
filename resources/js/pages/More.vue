@@ -69,20 +69,6 @@ const groups = computed<{ title: string; href: string; icon: LucideIcon; note?: 
     <Head title="More" />
     <AppLayout :breadcrumbs="[{ title: 'More', href: '/more' }]">
         <div class="mx-auto flex w-full max-w-xl flex-col gap-5 px-4 pt-2">
-            <ul v-for="(items, i) in groups" :key="i" class="divide-y overflow-hidden rounded-2xl bg-card">
-                <li v-for="m in items" :key="m.href">
-                    <Link :href="m.href" class="flex min-h-[3.1rem] items-center gap-3 px-3.5 py-2 active:bg-muted">
-                        <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary"
-                            ><component :is="m.icon" class="size-5" aria-hidden="true"
-                        /></span>
-                        <span class="flex-1"
-                            ><span class="block font-semibold leading-snug">{{ m.title }}</span
-                            ><span v-if="m.note" class="block text-sm text-muted-foreground">{{ m.note }}</span></span
-                        >
-                        <ChevronRight class="size-5 text-muted-foreground" aria-hidden="true" />
-                    </Link>
-                </li>
-            </ul>
             <div class="rounded-2xl bg-card px-3.5 py-3 md:hidden">
                 <div class="flex min-h-[1.75rem] items-center justify-between">
                     <label for="text-size" class="font-semibold">Text size</label>
@@ -106,6 +92,20 @@ const groups = computed<{ title: string; href: string; icon: LucideIcon; note?: 
                     <span class="text-[22px] font-semibold text-muted-foreground" aria-hidden="true">A</span>
                 </div>
             </div>
+            <ul v-for="(items, i) in groups" :key="i" class="divide-y overflow-hidden rounded-2xl bg-card">
+                <li v-for="m in items" :key="m.href">
+                    <Link :href="m.href" class="flex min-h-[3.1rem] items-center gap-3 px-3.5 py-2 active:bg-muted">
+                        <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary"
+                            ><component :is="m.icon" class="size-5" aria-hidden="true"
+                        /></span>
+                        <span class="flex-1"
+                            ><span class="block font-semibold leading-snug">{{ m.title }}</span
+                            ><span v-if="m.note" class="block text-sm text-muted-foreground">{{ m.note }}</span></span
+                        >
+                        <ChevronRight class="size-5 text-muted-foreground" aria-hidden="true" />
+                    </Link>
+                </li>
+            </ul>
             <Link
                 method="post"
                 :href="route('logout')"
