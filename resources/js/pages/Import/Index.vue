@@ -53,19 +53,10 @@ const props = defineProps<{
     batch: ImportInfo[];
 }>();
 
-const LAST_ACCOUNT_KEY = 'budget.import.account';
-function rememberedAccount(): number | null {
-    try {
-        const id = Number(localStorage.getItem(LAST_ACCOUNT_KEY));
-        return props.accounts.some((a) => a.id === id) ? id : null;
-    } catch {
-        return null;
-    }
-}
-
 const step = ref<'file' | 'columns' | 'preview' | 'batch'>('file');
 const batchFiles = ref<File[]>([]);
-const accountId = ref<number | null>(rememberedAccount() ?? props.accounts[0]?.id ?? null);
+// No account is picked for you: a file in the wrong account is easy to miss.
+const accountId = ref<number | null>(null);
 const account = computed(() => props.accounts.find((a) => a.id === accountId.value) ?? null);
 const fileName = ref('');
 const fileError = ref('');
@@ -111,17 +102,14 @@ async function pick(file: File | undefined) {
         reading.value = false;
     }
 }
-/** One file goes through the column check; several go to the batch screen. */
+/** Every file, even one, goes to the matching screen, which names its account and says why. */
 function pickMany(list: FileList | null | undefined) {
     const files = [...(list ?? [])];
-    if (files.length > 1) {
-        fileError.value = '';
-        batchFiles.value = files.slice(0, 20);
-        step.value = 'batch';
-        if (files.length > 20) fileError.value = 'Only the first 20 files were taken. Import the rest after these.';
-        return;
-    }
-    pick(files[0]);
+    if (!files.length) return;
+    fileError.value = '';
+    batchFiles.value = files.slice(0, 20);
+    step.value = 'batch';
+    if (files.length > 20) fileError.value = 'Only the first 20 files were taken. Import the rest after these.';
 }
 // Files picked on "Update my accounts": even a single one is matched to its account.
 const handed = takeOver();
@@ -140,10 +128,18 @@ watch(
         if (b.length) step.value = 'file';
     },
 );
-function single(file: File) {
+function single(file: File, id: number | null) {
     step.value = 'file';
+    accountId.value = id;
     pick(file);
 }
+/** Picking the account on the column screen brings back the settings saved with it. */
+watch(accountId, () => {
+    if (step.value !== 'columns') return;
+    const saved = account.value?.import_settings;
+    usedSaved.value = !!saved && JSON.stringify(saved.headers) === JSON.stringify(headers.value);
+    if (saved && usedSaved.value) Object.assign(settings, JSON.parse(JSON.stringify(saved)));
+});
 
 const fields: [keyof Mapping, string][] = [
     ['date', 'Date'],
@@ -167,14 +163,19 @@ const mappingError = computed(() => {
 // Preview
 const rows = ref<ParsedRow[]>([]);
 const dup = ref<boolean[]>([]);
+/** Rows that may already be there under another name, by row position, and your answer for each (true = same one, skip it). */
+const maybe = ref<Record<number, { date: string; payee: string }>>({});
+const answers = ref<Record<number, boolean>>({});
+const maybeList = computed(() => Object.entries(maybe.value).map(([i, saved]) => ({ i: Number(i), row: rows.value[Number(i)], saved })));
+const unanswered = computed(() => maybeList.value.filter((m) => answers.value[m.i] === undefined).length);
 const newCategories = ref<string[]>([]);
 const includeDuplicates = ref(false);
 const checking = ref(false);
 const previewError = ref('');
-const good = computed(() => rows.value.map((r, i) => ({ r, dup: dup.value[i] ?? false })).filter((x) => !x.r.error));
+const good = computed(() => rows.value.map((r, i) => ({ r, i, dup: dup.value[i] ?? false })).filter((x) => !x.r.error));
 const bad = computed(() => rows.value.filter((r) => r.error));
 const dupCount = computed(() => good.value.filter((x) => x.dup).length);
-const toImport = computed(() => good.value.filter((x) => includeDuplicates.value || !x.dup).map((x) => x.r));
+const toImport = computed(() => good.value.filter((x) => (includeDuplicates.value || !x.dup) && answers.value[x.i] !== true).map((x) => x.r));
 const totalIn = computed(() => toImport.value.reduce((s, r) => s + Math.max(0, r.amount!), 0));
 const totalOut = computed(() => toImport.value.reduce((s, r) => s + Math.min(0, r.amount!), 0));
 
@@ -186,6 +187,8 @@ async function preview() {
     previewError.value = '';
     rows.value = toRows(body.value, firstLine.value, settings);
     dup.value = [];
+    maybe.value = {};
+    answers.value = {};
     newCategories.value = [];
     const ok = rows.value.filter((r) => !r.error);
     step.value = 'preview';
@@ -203,7 +206,9 @@ async function preview() {
         const json = await res.json();
         if (!res.ok) throw new Error(json.message ?? 'The server could not check this file.');
         let k = 0;
-        dup.value = rows.value.map((r) => (r.error ? false : json.duplicates[k++]));
+        const at: number[] = [];
+        dup.value = rows.value.map((r, i) => (r.error ? false : (at.push(i), json.duplicates[k++])));
+        maybe.value = Object.fromEntries(Object.entries(json.maybe ?? {}).map(([j, m]) => [at[Number(j)], m as { date: string; payee: string }]));
         newCategories.value = json.new_categories;
     } catch (e) {
         previewError.value = (e as Error).message;
@@ -215,11 +220,6 @@ async function preview() {
 const saving = ref(false);
 function commit() {
     if (!accountId.value || !toImport.value.length) return;
-    try {
-        localStorage.setItem(LAST_ACCOUNT_KEY, String(accountId.value));
-    } catch {
-        /* not available */
-    }
     saving.value = true;
     router.post(
         route('imports.store'),
@@ -361,19 +361,13 @@ function undo(id: number) {
                 @cancel="step = 'file'"
             />
 
-            <!-- Step 1: account and file -->
+            <!-- Step 1: the files -->
             <Card v-if="step === 'file'">
                 <CardContent class="grid gap-4 p-6">
                     <p v-if="accounts.length === 0" class="text-sm">
                         Add an account first on the <Link :href="route('accounts.index')" class="underline">Accounts page</Link>.
                     </p>
                     <template v-else>
-                        <div class="grid max-w-sm gap-2">
-                            <Label for="i-acct">Import into (for a single file)</Label>
-                            <NativeSelect id="i-acct" v-model="accountId">
-                                <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
-                            </NativeSelect>
-                        </div>
                         <label
                             class="flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed p-8 text-center transition-colors"
                             :class="dragging ? 'border-primary bg-muted' : 'border-input hover:bg-muted/50'"
@@ -408,7 +402,7 @@ function undo(id: number) {
                 <CardHeader>
                     <CardTitle class="text-base">Check the columns in {{ fileName }}</CardTitle>
                     <CardDescription>
-                        {{ body.length }} rows found for {{ account?.name }}.
+                        {{ body.length }} rows found.
                         {{
                             usedSaved
                                 ? 'Using the same settings as your last import into this account.'
@@ -417,6 +411,13 @@ function undo(id: number) {
                     </CardDescription>
                 </CardHeader>
                 <CardContent class="grid gap-5">
+                    <div class="grid max-w-sm gap-1.5">
+                        <Label for="i-acct">Which account is this file from?</Label>
+                        <NativeSelect id="i-acct" v-model="accountId">
+                            <option :value="null">Pick an account</option>
+                            <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
+                        </NativeSelect>
+                    </div>
                     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                         <div v-for="[key, label] in fields" :key="key" class="grid gap-1.5">
                             <Label :for="'m-' + key">{{ label }}</Label>
@@ -458,7 +459,7 @@ function undo(id: number) {
                     <p v-if="mappingError" class="text-sm text-red-600">{{ mappingError }}</p>
                     <div class="flex gap-2">
                         <Button variant="outline" @click="step = 'file'">Back</Button>
-                        <Button :disabled="!!mappingError" @click="preview">Preview</Button>
+                        <Button :disabled="!!mappingError || !accountId" @click="preview">Preview</Button>
                     </div>
                 </CardContent>
             </Card>
@@ -482,6 +483,27 @@ function undo(id: number) {
                             <label class="mt-2 flex items-center gap-2"
                                 ><input v-model="includeDuplicates" type="checkbox" class="size-4" /> Import them anyway</label
                             >
+                        </li>
+                        <li v-if="maybeList.length" class="grid gap-2 rounded-md bg-amber-50 p-3 text-amber-950 dark:bg-amber-950 dark:text-amber-100">
+                            <p>
+                                {{ maybeList.length === 1 ? 'This row' : `These ${maybeList.length} rows` }} may already be in the account under a different
+                                name. {{ maybeList.length === 1 ? "Is it" : "Is each one" }} the same payment?
+                            </p>
+                            <div v-for="m in maybeList" :key="m.i" class="grid gap-1.5 rounded border border-amber-200 bg-background/60 p-2 dark:border-amber-800">
+                                <div class="flex justify-between gap-2">
+                                    <span class="min-w-0"><span class="text-muted-foreground">In the file:</span> {{ shortDate(m.row.date!) }} · {{ m.row.payee }}</span
+                                    ><span class="whitespace-nowrap tabular-nums">{{ money(m.row.amount!) }}</span>
+                                </div>
+                                <div class="flex justify-between gap-2">
+                                    <span class="min-w-0"><span class="text-muted-foreground">Already there:</span> {{ shortDate(m.saved.date) }} · {{ m.saved.payee }}</span
+                                    ><span class="whitespace-nowrap tabular-nums">{{ money(m.row.amount!) }}</span>
+                                </div>
+                                <div class="flex flex-wrap gap-2">
+                                    <Button size="sm" :variant="answers[m.i] === true ? 'default' : 'outline'" @click="answers[m.i] = true">Same one, skip it</Button>
+                                    <Button size="sm" :variant="answers[m.i] === false ? 'default' : 'outline'" @click="answers[m.i] = false">Different, add it</Button>
+                                </div>
+                            </div>
+                            <p v-if="unanswered" class="text-sm">Answer {{ unanswered === 1 ? 'it' : 'each one' }} to import.</p>
                         </li>
                         <li v-if="bad.length" class="rounded-md bg-red-50 p-3 text-red-900 dark:bg-red-950 dark:text-red-200">
                             {{ bad.length }} {{ bad.length === 1 ? 'row' : 'rows' }} can't be read and will be skipped (first one: line
@@ -539,7 +561,7 @@ function undo(id: number) {
                     <p v-if="rows.length > 300" class="text-xs text-muted-foreground">Showing the first 300 of {{ rows.length }} rows.</p>
                     <div class="flex gap-2">
                         <Button variant="outline" @click="step = 'columns'">Back</Button>
-                        <Button :disabled="checking || saving || !toImport.length" @click="commit">
+                        <Button :disabled="checking || saving || !toImport.length || unanswered > 0" @click="commit">
                             {{ saving ? 'Importing…' : `Import ${toImport.length} transactions` }}
                         </Button>
                     </div>

@@ -11,9 +11,16 @@ export interface MatchAccount {
     is_debt?: boolean;
     import_settings: Settings | null;
 }
+/** A row that may already be there: the saved row it might repeat. */
+export interface MaybeRepeat {
+    date: string;
+    payee: string;
+}
 export interface MatchCounts {
     exact: Record<number, number>;
     familiar: Record<number, number>;
+    /** Per account, by row position: rows that may already be there. */
+    maybe?: Record<number, Record<number, MaybeRepeat>>;
 }
 export interface Guess {
     accountId: number | null;

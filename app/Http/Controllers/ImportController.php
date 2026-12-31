@@ -49,9 +49,9 @@ class ImportController extends Controller
     public function preview(Request $request): JsonResponse
     {
         $data = $this->validateRows($request, false);
-        $dups = $this->duplicates((int) $data['account_id'], $data['rows']);
+        $c = $this->compare((int) $data['account_id'], $data['rows']);
 
-        return response()->json(['duplicates' => $dups, 'new_categories' => $this->newCategories($data['rows'])]);
+        return response()->json(['duplicates' => $c['dups'], 'maybe' => (object) $c['maybe'], 'new_categories' => $this->newCategories($data['rows'])]);
     }
 
     /** Category names that importing these rows would add. */
@@ -101,11 +101,16 @@ class ImportController extends Controller
         foreach ($data['files'] as $f) {
             $exact = [];
             $familiar = [];
+            $maybe = [];
             foreach ($accounts as $id) {
-                $exact[$id] = count(array_filter($this->duplicates($id, $f['rows'])));
+                $c = $this->compare($id, $f['rows']);
+                $exact[$id] = count(array_filter($c['dups']));
+                if ($c['maybe']) {
+                    $maybe[$id] = (object) $c['maybe'];
+                }
                 $familiar[$id] = count(array_filter($f['rows'], fn ($r) => isset($known[$id][$payeeKey($r['payee'])])));
             }
-            $files[] = ['exact' => $exact, 'familiar' => $familiar];
+            $files[] = ['exact' => $exact, 'familiar' => $familiar, 'maybe' => (object) $maybe];
             array_push($allRows, ...$f['rows']);
         }
 
@@ -121,11 +126,18 @@ class ImportController extends Controller
             $account = Account::findOrFail($f['account_id']);
             $rows = array_values($f['rows']);
             $skipped = (int) ($f['skipped'] ?? 0);
+            // Rows you said were already there, when asked about a possible repeat.
+            $drop = array_fill_keys(array_map('intval', $f['skip'] ?? []), true);
             if (! $request->boolean('include_duplicates')) {
-                $dups = $this->duplicates($account->id, $rows);
-                $rows = array_values(array_filter($rows, fn ($r, $i) => ! $dups[$i], ARRAY_FILTER_USE_BOTH));
-                $skipped += count(array_filter($dups));
+                foreach ($this->duplicates($account->id, $rows) as $i => $dup) {
+                    if ($dup) {
+                        $drop[$i] = true;
+                    }
+                }
             }
+            $before = count($rows);
+            $rows = array_values(array_filter($rows, fn ($r, $i) => ! isset($drop[$i]), ARRAY_FILTER_USE_BOTH));
+            $skipped += $before - count($rows);
             if (! $rows) {
                 continue;
             }
@@ -218,6 +230,8 @@ class ImportController extends Controller
 
             $import->update(['categories_created' => $created]);
             if (! empty($settings)) {
+                // Keep what it had, so undoing a file imported into the wrong account restores its own settings.
+                $import->update(['settings_before' => $account->import_settings]);
                 $account->update(['import_settings' => $settings]);
             }
 
@@ -232,6 +246,10 @@ class ImportController extends Controller
             Transaction::whereIn('transfer_id', $import->transactions()->select('id'))->update(['transfer_id' => null]);
             $import->transactions()->update(['transfer_id' => null]);
             $import->transactions()->delete();
+            $latest = Import::where('account_id', $import->account_id)->max('id') === $import->id;
+            if ($latest && $import->settings_before !== null) {
+                Account::whereKey($import->account_id)->update(['import_settings' => json_encode($import->settings_before)]);
+            }
             $import->delete();
         });
 
@@ -295,6 +313,8 @@ class ImportController extends Controller
                 'files.*.file_name' => ['required', 'string', 'max:255'],
                 'files.*.skipped' => ['nullable', 'integer', 'min:0'],
                 'files.*.settings' => ['nullable', 'array'],
+                'files.*.skip' => ['nullable', 'array'],
+                'files.*.skip.*' => ['integer', 'min:0'],
                 'files.*.rows.*.memo' => ['nullable', 'string', 'max:2000'],
             ];
         }
@@ -320,19 +340,41 @@ class ImportController extends Controller
      */
     private function duplicates(int $accountId, array $rows): array
     {
+        return $this->compare($accountId, $rows)['dups'];
+    }
+
+    /**
+     * Compares rows with what the account already has. `dups` flags rows that
+     * are surely there (see duplicates()). `maybe` lists rows that may be
+     * there but can't be told apart for sure: the account has a transaction
+     * for the same amount within two days, worded differently (like
+     * "TRANSFER TO SAV" and "PREAUTHORIZED TRANSFER DEBIT"). You decide each
+     * of those when importing. Keyed by row position.
+     */
+    /** @return array{dups: list<bool>, maybe: array<int, array{date: string, payee: string}>} */
+    private function compare(int $accountId, array $rows): array
+    {
+        $rows = array_values($rows);
+        if (! $rows) {
+            return ['dups' => [], 'maybe' => []];
+        }
         $dates = array_column($rows, 'date');
         $saved = Transaction::where('account_id', $accountId)
-            ->whereBetween('date', [min($dates), max($dates)])
+            ->whereBetween('date', [
+                \Illuminate\Support\Carbon::parse(min($dates))->subDays(2)->toDateString(),
+                \Illuminate\Support\Carbon::parse(max($dates))->addDays(2)->toDateString(),
+            ])
             ->get(['id', 'date', 'amount', 'payee']);
         $have = [];
         $byDay = [];
+        $byAmount = [];
         foreach ($saved as $t) {
-            $k = $t->date->format('Y-m-d').'|'.$t->amount.'|'.PayeeMatch::norm($t->payee);
-            $have[$k][] = $t->id;
-            $byDay[$t->date->format('Y-m-d').'|'.$t->amount][$t->id] = $t->payee;
+            $d = $t->date->format('Y-m-d');
+            $have[$d.'|'.$t->amount.'|'.PayeeMatch::norm($t->payee)][] = $t->id;
+            $byDay[$d.'|'.$t->amount][$t->id] = $t->payee;
+            $byAmount[$t->amount][$t->id] = [$d, $t->payee];
         }
         $used = [];
-        $rows = array_values($rows);
         $out = array_fill(0, count($rows), false);
 
         // Exact matches first, so a reworded match never takes one that is exact.
@@ -358,6 +400,25 @@ class ImportController extends Controller
             }
         }
 
-        return $out;
+        // What's left: same amount within two days, closest date first.
+        $maybe = [];
+        foreach ($rows as $i => $r) {
+            if ($out[$i]) {
+                continue;
+            }
+            $best = null;
+            foreach ($byAmount[(int) $r['amount']] ?? [] as $id => [$d, $payee]) {
+                $gap = abs((strtotime($d) - strtotime($r['date'])) / 86400);
+                if (! isset($used[$id]) && $gap <= 2 && ($best === null || $gap < $best[0])) {
+                    $best = [$gap, $id, $d, $payee];
+                }
+            }
+            if ($best) {
+                $used[$best[1]] = true;
+                $maybe[$i] = ['date' => $best[2], 'payee' => $best[3]];
+            }
+        }
+
+        return ['dups' => $out, 'maybe' => $maybe];
     }
 }
