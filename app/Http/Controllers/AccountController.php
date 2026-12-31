@@ -31,15 +31,7 @@ class AccountController extends Controller
             // 401(k), IRA and other investment accounts live on the
             // Investments page; here they show with their latest statement
             // value so net worth includes them.
-            'investments' => InvestmentAccount::with(['balances' => fn ($q) => $q->orderByDesc('date')])->orderBy('name')->get()
-                ->map(fn (InvestmentAccount $a) => [
-                    'id' => $a->id,
-                    'name' => $a->name,
-                    'kind_label' => InvestmentAccount::KINDS[$a->kind] ?? $a->kind,
-                    'institution' => $a->institution,
-                    'value' => $a->balances->first()?->balance,
-                    'as_of' => $a->balances->first()?->date?->toDateString(),
-                ]),
+            'investments' => InvestmentAccount::latestValues(),
         ]);
     }
 

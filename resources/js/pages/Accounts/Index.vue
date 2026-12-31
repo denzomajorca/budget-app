@@ -142,7 +142,7 @@ function destroy() {
                     <ul class="divide-y">
                         <li v-for="a in group.list" :key="a.id" class="flex items-center gap-3 px-6 py-3">
                             <button type="button" class="min-w-0 flex-1 text-left" @click="startEdit(a)">
-                                <div class="truncate font-medium">{{ a.name }}</div>
+                                <div class="truncate font-medium max-md:whitespace-normal">{{ a.name }}</div>
                                 <div class="truncate text-sm text-muted-foreground">
                                     {{ a.type_label }}<template v-if="a.institution"> · {{ a.institution }}</template>
                                 </div>
@@ -159,7 +159,11 @@ function destroy() {
                                 </Link>
                                 <template v-if="a.transactions_count">
                                     <span class="text-sm text-muted-foreground"> · </span>
-                                    <Link :href="route('accounts.check', a.id)" class="text-sm text-muted-foreground underline-offset-4 hover:underline">Check</Link>
+                                    <Link
+                                        :href="route('accounts.check', a.id)"
+                                        class="text-sm text-muted-foreground underline-offset-4 hover:underline"
+                                        >Check</Link
+                                    >
                                 </template>
                             </div>
                         </li>
@@ -177,7 +181,7 @@ function destroy() {
                         <li v-for="a in investments" :key="a.id">
                             <Link :href="route('investments.index', { account: a.id })" class="flex items-center gap-3 px-6 py-3 hover:bg-muted/50">
                                 <div class="min-w-0 flex-1">
-                                    <div class="truncate font-medium">{{ a.name }}</div>
+                                    <div class="truncate font-medium max-md:whitespace-normal">{{ a.name }}</div>
                                     <div class="truncate text-sm text-muted-foreground">
                                         {{ a.kind_label }}<template v-if="a.institution"> · {{ a.institution }}</template>
                                     </div>

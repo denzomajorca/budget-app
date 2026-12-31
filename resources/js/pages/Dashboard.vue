@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PhoneHome from '@/components/phone/PhoneHome.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -10,11 +11,13 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Dashboard', href: '/dashboard' 
 
 defineProps<{
     accounts: { id: number; name: string; type_label: string; balance: number }[];
+    investmentAccounts: { id: number; name: string; kind_label: string; value: number | null }[];
     netWorth: number;
     investments: number;
     budget: { budgeted: number; spent: number; over: { name: string; over: number }[] };
     spentThisMonth: number;
     monthStart: string;
+    lastUpdated: string | null;
     recentTransactions: { id: number; date: string; payee: string; amount: number; account: string | null; category: string | null }[];
 }>();
 </script>
@@ -23,7 +26,15 @@ defineProps<{
     <Head title="Dashboard" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <div class="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 p-4">
+        <PhoneHome
+            class="md:hidden"
+            :accounts="accounts"
+            :investments="investmentAccounts"
+            :net-worth="netWorth"
+            :last-updated="lastUpdated"
+            :recent-transactions="recentTransactions"
+        />
+        <div class="mx-auto hidden w-full max-w-6xl flex-1 flex-col gap-4 p-4 md:flex">
             <div class="grid grid-cols-1 gap-4 md:grid-cols-3 [&>*]:min-w-0">
                 <Card>
                     <CardHeader class="pb-2">

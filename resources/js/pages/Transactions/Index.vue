@@ -6,10 +6,11 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { groupByKind } from '@/lib/categories';
-import { money, shortDate } from '@/lib/money';
+import { categoryIcon } from '@/lib/categoryIcons';
+import { dayLabel, money, shortDate } from '@/lib/money';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { useDebounceFn } from '@vueuse/core';
-import { ArrowDown, ArrowUp, ArrowUpDown, CheckCheck, Plus, Wand2, X } from 'lucide-vue-next';
+import { ArrowDown, ArrowUp, ArrowUpDown, CheckCheck, Plus, Search, SlidersHorizontal, Wand2, X } from 'lucide-vue-next';
 import { computed, reactive, ref } from 'vue';
 
 interface Row extends Txn {
@@ -93,6 +94,13 @@ function categoryText(t: Row) {
     if (t.is_transfer && t.transfer_outside) return (t.category ?? 'Transfer') + ' (account outside the app)';
     if (t.is_transfer) return (t.category ?? 'Transfer') + ' (no match found)';
     return t.category ?? 'Uncategorized';
+}
+/** Phones have room for one line: "Groceries, Amex". A paired transfer already names both accounts. */
+function phoneDetail(t: Row, withDate: boolean) {
+    const what = t.transfer
+        ? categoryText(t)
+        : [t.is_transfer ? categoryText(t) : (t.category?.split(' › ').pop() ?? 'Uncategorized'), t.account].join(', ');
+    return withDate ? `${shortDate(t.date)}, ${what}` : what;
 }
 const onlyMain = computed(() => {
     if (!f.category.startsWith('only-')) return '';
@@ -208,6 +216,25 @@ function deleteRule(id: number) {
 }
 const showRules = ref(false);
 
+// Phones: filters and tick boxes stay out of the way until asked for, and rows are grouped by day.
+const showFilters = ref(false);
+const ticking = ref(false);
+function toggleTicking() {
+    ticking.value = !ticking.value;
+    if (!ticking.value) selected.value = [];
+}
+const filterCount = computed(() => [f.account, f.category && f.category !== 'none', f.from, f.to].filter(Boolean).length);
+const days = computed(() => {
+    if (sortKey.value !== 'date') return [{ date: '', rows: props.transactions.data }];
+    const out: { date: string; rows: Row[] }[] = [];
+    for (const t of props.transactions.data) {
+        const last = out[out.length - 1];
+        if (last?.date === t.date) last.rows.push(t);
+        else out.push({ date: t.date, rows: [t] });
+    }
+    return out;
+});
+
 const pageLinks = computed(() => props.transactions.links.map((l) => ({ ...l, label: l.label.replace('&laquo;', '‹').replace('&raquo;', '›') })));
 </script>
 
@@ -215,14 +242,44 @@ const pageLinks = computed(() => props.transactions.links.map((l) => ({ ...l, la
     <Head title="Transactions" />
     <AppLayout :breadcrumbs="[{ title: 'Transactions', href: '/transactions' }]">
         <div class="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4">
-            <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-3 max-md:hidden">
                 <h1 class="text-xl font-semibold">Transactions</h1>
                 <Button @click="add"><Plus class="size-4" />Add transaction</Button>
             </div>
 
-            <Card>
+            <div class="flex gap-2 md:hidden">
+                <label class="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl bg-secondary px-3 text-muted-foreground">
+                    <Search class="size-5 shrink-0" aria-hidden="true" />
+                    <input
+                        v-model="f.q"
+                        type="search"
+                        placeholder="Search"
+                        aria-label="Search payee or memo"
+                        class="w-full min-w-0 border-0 bg-transparent p-0 text-foreground outline-none focus:ring-0"
+                        @input="applySearch"
+                    />
+                </label>
+                <button
+                    type="button"
+                    class="relative grid size-11 shrink-0 place-items-center rounded-xl"
+                    :class="showFilters || filterCount ? 'bg-primary text-primary-foreground' : 'bg-secondary'"
+                    :aria-expanded="showFilters"
+                    :aria-label="filterCount ? `Filters, ${filterCount} on` : 'Filters'"
+                    @click="showFilters = !showFilters"
+                >
+                    <SlidersHorizontal class="size-5" />
+                </button>
+            </div>
+            <Card :class="showFilters ? '' : 'max-md:hidden'">
                 <CardContent class="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[2fr_1.3fr_1.6fr_1fr_1fr_auto]">
-                    <Input v-model="f.q" type="search" placeholder="Search payee or memo" aria-label="Search" @input="applySearch" />
+                    <Input
+                        v-model="f.q"
+                        class="max-md:hidden"
+                        type="search"
+                        placeholder="Search payee or memo"
+                        aria-label="Search"
+                        @input="applySearch"
+                    />
                     <NativeSelect v-model="f.account" aria-label="Account" @change="apply">
                         <option value="">All accounts</option>
                         <option v-for="a in accounts" :key="a.id" :value="String(a.id)">{{ a.name }}</option>
@@ -247,12 +304,15 @@ const pageLinks = computed(() => props.transactions.links.map((l) => ({ ...l, la
                 </CardContent>
             </Card>
 
-            <div class="flex flex-wrap gap-2">
+            <div class="flex gap-2 max-md:-mx-4 max-md:overflow-x-auto max-md:px-4 max-md:[scrollbar-width:none] md:flex-wrap">
                 <Button size="sm" :variant="f.review ? 'default' : 'outline'" @click="toggleFilter('review')">
                     Needs review <span class="tabular-nums">({{ to_review }})</span>
                 </Button>
                 <Button size="sm" :variant="f.category === 'none' ? 'default' : 'outline'" @click="toggleFilter('uncategorized')">
                     Uncategorized <span class="tabular-nums">({{ uncategorized }})</span>
+                </Button>
+                <Button v-if="transactions.data.length" size="sm" class="md:hidden" :variant="ticking ? 'default' : 'outline'" @click="toggleTicking">
+                    {{ ticking ? 'Done' : 'Select' }}
                 </Button>
                 <Button v-if="f.review && transactions.total" size="sm" variant="ghost" :disabled="busy" @click="markAllShownReviewed">
                     <CheckCheck class="size-4" />Mark all {{ transactions.total }} shown as reviewed
@@ -316,12 +376,15 @@ const pageLinks = computed(() => props.transactions.links.map((l) => ({ ...l, la
                         Start on the <Link :href="route('accounts.index')" class="underline">Accounts page</Link> by adding an account. Then add
                         transactions here.
                     </template>
-                    <template v-else>No transactions yet. Add one, or wait for step 3 to import your bank files.</template>
+                    <template v-else>No transactions yet. Add one, or import your bank files.</template>
                 </CardContent>
             </Card>
 
             <template v-else>
-                <div v-if="selected.length" class="sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-lg border bg-background p-3 shadow-sm">
+                <div
+                    v-if="selected.length"
+                    class="sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-lg border bg-background p-3 shadow-sm max-md:rounded-2xl max-md:bg-popover"
+                >
                     <span class="text-sm font-medium">{{ selected.length }} ticked</span>
                     <NativeSelect v-model="bulkCategory" class="h-9 w-auto max-w-[16rem] py-0" aria-label="Category for ticked rows">
                         <option value="" disabled>Set category…</option>
@@ -339,7 +402,8 @@ const pageLinks = computed(() => props.transactions.links.map((l) => ({ ...l, la
                 </div>
                 <!-- Phones: a sort menu instead of column headers -->
                 <NativeSelect
-                    class="h-9 md:hidden"
+                    v-if="showFilters"
+                    class="h-11 py-0 md:hidden"
                     aria-label="Sort by"
                     :model-value="sortKey + ':' + sortDir"
                     @change="sortFromMenu(($event.target as HTMLSelectElement).value)"
@@ -356,25 +420,34 @@ const pageLinks = computed(() => props.transactions.links.map((l) => ({ ...l, la
                     <option value="amount:desc">Amount, high to low</option>
                 </NativeSelect>
                 <!-- Phones: a simple list -->
-                <Card class="md:hidden">
-                    <ul class="divide-y">
+                <section v-for="d in days" :key="d.date" class="md:hidden">
+                    <h2 v-if="d.date" class="mb-1.5 px-1 font-semibold text-muted-foreground">{{ dayLabel(d.date) }}</h2>
+                    <ul class="divide-y overflow-hidden rounded-2xl bg-card">
                         <li
-                            v-for="t in transactions.data"
+                            v-for="t in d.rows"
                             :key="t.id"
                             class="flex items-start"
                             :class="t.needs_review ? 'bg-amber-50/60 dark:bg-amber-950/20' : ''"
                         >
                             <input
+                                v-if="ticking"
                                 v-model="selected"
                                 type="checkbox"
                                 :value="t.id"
-                                class="ml-4 mt-4 size-4 shrink-0 rounded border-input"
+                                class="ml-3.5 mt-5 size-4 shrink-0 rounded border-input"
                                 :aria-label="'Tick ' + t.payee"
                             />
                             <div class="w-0 min-w-0 flex-1">
-                                <button type="button" class="flex w-full items-start gap-3 px-3 py-3 pb-2 text-left" @click="edit(t)">
+                                <button
+                                    type="button"
+                                    class="flex min-h-[3.25rem] w-full items-center gap-3 px-3.5 py-2 text-left active:bg-muted"
+                                    @click="edit(t)"
+                                >
+                                    <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary"
+                                        ><component :is="categoryIcon(t.category)" class="size-5" aria-hidden="true"
+                                    /></span>
                                     <div class="min-w-0 flex-1">
-                                        <div class="truncate font-medium">
+                                        <div class="truncate font-semibold leading-snug">
                                             {{ t.payee }}
                                             <span
                                                 v-if="t.needs_review"
@@ -382,10 +455,9 @@ const pageLinks = computed(() => props.transactions.links.map((l) => ({ ...l, la
                                                 >To review</span
                                             >
                                         </div>
-                                        <div class="truncate text-sm text-muted-foreground">{{ categoryText(t) }}</div>
-                                        <div class="truncate text-xs text-muted-foreground">{{ shortDate(t.date) }} · {{ t.account }}</div>
+                                        <div class="truncate text-sm text-muted-foreground">{{ phoneDetail(t, !d.date) }}</div>
                                     </div>
-                                    <div class="font-medium tabular-nums" :class="t.amount > 0 ? 'text-emerald-700 dark:text-emerald-400' : ''">
+                                    <div class="font-semibold tabular-nums" :class="t.amount > 0 ? 'text-emerald-700 dark:text-emerald-400' : ''">
                                         {{ money(t.amount) }}
                                     </div>
                                 </button>
@@ -426,7 +498,7 @@ const pageLinks = computed(() => props.transactions.links.map((l) => ({ ...l, la
                             </div>
                         </li>
                     </ul>
-                </Card>
+                </section>
                 <!-- Larger screens: a table -->
                 <Card class="hidden overflow-hidden md:block">
                     <table class="w-full text-sm">

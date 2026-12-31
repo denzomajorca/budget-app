@@ -8,6 +8,7 @@ import type { Settings } from '@/lib/importer';
 export interface MatchAccount {
     id: number;
     name: string;
+    is_debt?: boolean;
     import_settings: Settings | null;
 }
 export interface MatchCounts {

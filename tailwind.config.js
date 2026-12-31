@@ -14,6 +14,16 @@ export default {
             fontFamily: {
                 sans: ['Instrument Sans', ...defaultTheme.fontFamily.sans],
             },
+            // Phones set --text-scale below 1 to shrink the text without shrinking buttons.
+            fontSize: {
+                xs: ['max(0.66rem, calc(0.75rem * var(--text-scale, 1)))', 'calc(1rem * var(--text-scale, 1))'],
+                sm: ['calc(0.875rem * var(--text-scale, 1))', 'calc(1.25rem * var(--text-scale, 1))'],
+                base: ['calc(1rem * var(--text-scale, 1))', 'calc(1.5rem * var(--text-scale, 1))'],
+                lg: ['calc(1.125rem * var(--text-scale, 1))', 'calc(1.75rem * var(--text-scale, 1))'],
+                xl: ['calc(1.25rem * var(--text-scale, 1))', 'calc(1.75rem * var(--text-scale, 1))'],
+                '2xl': ['calc(1.5rem * var(--text-scale, 1))', 'calc(2rem * var(--text-scale, 1))'],
+                '3xl': ['calc(1.875rem * var(--text-scale, 1))', 'calc(2.25rem * var(--text-scale, 1))'],
+            },
             borderRadius: {
                 lg: 'var(--radius)',
                 md: 'calc(var(--radius) - 2px)',

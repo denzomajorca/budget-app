@@ -83,7 +83,7 @@ function destroy() {
         <DialogContent class="max-h-[90dvh] overflow-y-auto">
             <DialogHeader>
                 <DialogTitle>{{ transaction ? 'Edit transaction' : 'Add a transaction' }}</DialogTitle>
-                <DialogDescription>Bank files come in step 3; this is for adding or fixing one at a time.</DialogDescription>
+                <DialogDescription>For adding or fixing one at a time. Use Import for bank files.</DialogDescription>
             </DialogHeader>
             <p v-if="accounts.length === 0" class="text-sm">Add an account first, on the Accounts page.</p>
             <form v-else id="txn-form" class="grid gap-4" @submit.prevent="save">

@@ -361,7 +361,8 @@ function saveTarget(accountId: number, clear = false) {
 }
 const targetOf = (id: number) => props.accounts.find((a) => a.id === id)?.target_stock_share ?? null;
 
-const importOpen = ref(false);
+// "Update my accounts" links here with ?import=1.
+const importOpen = ref(typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('import') && props.accounts.length > 0);
 const showAll = ref(false);
 const recentShown = computed(() => (showAll.value ? props.recent : props.recent.slice(0, 40)));
 const colors = ['bg-sky-600', 'bg-amber-500', 'bg-violet-500', 'bg-emerald-600', 'bg-rose-500', 'bg-slate-500'];

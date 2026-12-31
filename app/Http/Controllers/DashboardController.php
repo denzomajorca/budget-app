@@ -46,11 +46,13 @@ class DashboardController extends Controller
         return Inertia::render('Dashboard', [
             'budget' => ['budgeted' => $budget['totals']['budget'], 'spent' => $budget['totals']['spent'], 'over' => array_slice($over, 0, 3)],
             'accounts' => $accounts,
+            'investmentAccounts' => InvestmentAccount::latestValues(),
             'investments' => $investments = InvestmentAccount::totalValue(),
             'netWorth' => $accounts->sum('balance') + $investments,
             'spentThisMonth' => -$spentThisMonth,
             'monthStart' => $monthStart,
             'recentTransactions' => $recent,
+            'lastUpdated' => UpdateAccountsController::lastUpdated(),
         ]);
     }
 }

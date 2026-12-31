@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import NativeSelect from '@/components/NativeSelect.vue';
+import PhoneBudgetSheet from '@/components/phone/PhoneBudgetSheet.vue';
+import PhoneBudgets from '@/components/phone/PhoneBudgets.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -237,7 +239,7 @@ function openOften(r: Row) {
         source: g ? g.source : null,
     };
 }
-function saveOften() {
+function saveOften(done?: () => void) {
     const f = often.value;
     if (!f) return;
     if (f.frequency !== '1m' && !f.due_on) {
@@ -251,7 +253,10 @@ function saveOften() {
         {
             preserveScroll: true,
             preserveState: true,
-            onSuccess: () => (often.value = null),
+            onSuccess: () => {
+                often.value = null;
+                done?.();
+            },
             onError: (e) => (oftenError.value = Object.values(e)[0] ?? 'Could not save.'),
             onFinish: () => (saving.value = null),
         },
@@ -284,6 +289,18 @@ function scheduleText(r: Row): string | null {
     return `${name} · not due this month${next ? ', next in ' + next : ''}`;
 }
 
+// Phones: tapping a line opens a sheet with its amount and schedule.
+const phoneLine = ref<Line | null>(null);
+function openOnPhone(l: Line) {
+    oftenError.value = null;
+    often.value = { id: l.category_id, frequency: l.frequency ?? '1m', due_on: l.due_on ?? l.payments[0] ?? '', amount: typed(l), source: null };
+    phoneLine.value = l;
+}
+function closeOnPhone() {
+    phoneLine.value = null;
+    often.value = null;
+}
+
 function fill() {
     router.post(route('budgets.fill'), { month: props.month }, { preserveScroll: true });
 }
@@ -300,20 +317,20 @@ const txLink = (categoryId: number) => route('transactions.index', { category: c
     <AppLayout :breadcrumbs="[{ title: 'Budgets', href: '/budgets' }]">
         <div class="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
-                <div>
+                <div class="max-md:hidden">
                     <h1 class="text-xl font-semibold">Budgets</h1>
                     <p class="text-sm text-muted-foreground">
                         An amount for each subcategory, every month or on its own schedule. Choose which lines to show and put them in your own order.
                     </p>
                 </div>
-                <div class="flex items-center gap-1">
+                <div class="flex items-center gap-1 max-md:w-full max-md:justify-between">
                     <Button variant="outline" size="icon" aria-label="Previous month" @click="shift(-1)"><ChevronLeft class="size-4" /></Button>
                     <span class="min-w-36 text-center font-medium">{{ label }}</span>
                     <Button variant="outline" size="icon" aria-label="Next month" @click="shift(1)"><ChevronRight class="size-4" /></Button>
                 </div>
             </div>
 
-            <div class="grid gap-4 sm:grid-cols-3">
+            <div class="hidden gap-4 md:grid md:grid-cols-3">
                 <Card>
                     <CardHeader class="pb-2"
                         ><CardDescription>Budgeted</CardDescription
@@ -341,6 +358,19 @@ const txLink = (categoryId: number) => route('transactions.index', { category: c
                     >
                 </Card>
             </div>
+
+            <PhoneBudgets
+                class="md:hidden"
+                :editing="editing"
+                :lines="shownLines"
+                :not-due="notDue"
+                :totals="totals"
+                :days-left="daysLeft"
+                :month-label="label"
+                :schedule-text="scheduleText"
+                :next-due="nextDue"
+                @pick="openOnPhone"
+            />
 
             <div class="flex flex-wrap items-center gap-3">
                 <Button v-if="hasEmptyWithAverage && !editing" variant="outline" @click="fill"
@@ -382,13 +412,13 @@ const txLink = (categoryId: number) => route('transactions.index', { category: c
                 count in the totals at the top.
             </p>
 
-            <Card v-if="shownLines.length === 0">
+            <Card v-if="shownLines.length === 0" class="max-md:hidden">
                 <CardContent class="p-6 text-sm text-muted-foreground"
                     >No lines to show for {{ label }}. Press "Choose and arrange lines" to pick the ones you want.</CardContent
                 >
             </Card>
 
-            <Card v-else class="overflow-hidden">
+            <Card v-else class="overflow-hidden" :class="editing ? '' : 'max-md:hidden'">
                 <div
                     class="hidden items-center gap-x-4 border-b bg-muted/40 px-4 py-2 text-xs text-muted-foreground sm:grid"
                     :class="editing ? 'grid-cols-[4.5rem_1fr_7rem_7rem_7rem]' : 'grid-cols-[1fr_7rem_7rem_7rem]'"
@@ -524,7 +554,7 @@ const txLink = (categoryId: number) => route('transactions.index', { category: c
                         <form
                             v-if="often && often.id === r.category_id && !editing"
                             class="col-span-full mt-2 flex flex-col gap-3 rounded-md border bg-muted/40 p-3 text-sm"
-                            @submit.prevent="saveOften"
+                            @submit.prevent="saveOften()"
                         >
                             <p v-if="often.source" class="text-xs text-muted-foreground">
                                 {{
@@ -592,7 +622,7 @@ const txLink = (categoryId: number) => route('transactions.index', { category: c
                 </div>
             </Card>
 
-            <Card v-if="notDue.length && !editing" class="overflow-hidden">
+            <Card v-if="notDue.length && !editing" class="overflow-hidden max-md:hidden">
                 <button
                     type="button"
                     class="flex w-full items-center justify-between px-4 py-3 text-left text-sm"
@@ -623,11 +653,23 @@ const txLink = (categoryId: number) => route('transactions.index', { category: c
                 </ul>
             </Card>
 
-            <p class="text-sm text-muted-foreground">
+            <p class="text-sm text-muted-foreground max-md:hidden">
                 Type an amount and press Enter to save it; clear it to remove the budget. Budgets repeat every month unless you press "How often?" to
                 make one every 2 weeks, quarterly or yearly. Averages are from the three months before
                 {{ label }}. Refunds count against spending. Income and transfers are left out.
             </p>
         </div>
+        <PhoneBudgetSheet
+            v-if="often && phoneLine"
+            v-model="often"
+            :line="phoneLine"
+            :guess="guesses[phoneLine.category_id] ?? null"
+            :frequencies="frequencies"
+            :transactions-href="txLink(phoneLine.category_id)"
+            :saving="saving !== null"
+            :error="oftenError"
+            @save="saveOften(() => (phoneLine = null))"
+            @close="closeOnPhone"
+        />
     </AppLayout>
 </template>

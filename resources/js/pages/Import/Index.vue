@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { takeOver } from '@/lib/handoff';
 import {
     categoryLabel,
     guessDateFormat,
@@ -121,6 +122,13 @@ function pickMany(list: FileList | null | undefined) {
         return;
     }
     pick(files[0]);
+}
+// Files picked on "Update my accounts": even a single one is matched to its account.
+const handed = takeOver();
+if (handed.length) {
+    batchFiles.value = handed.slice(0, 20);
+    step.value = 'batch';
+    if (handed.length > 20) fileError.value = 'Only the first 20 files were taken. Import the rest after these.';
 }
 function onDrop(e: DragEvent) {
     dragging.value = false;
