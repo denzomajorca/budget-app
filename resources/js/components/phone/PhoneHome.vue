@@ -35,7 +35,7 @@ const rows = computed(() => [
     <div class="flex flex-col gap-6 px-4 pt-2">
         <section class="rounded-2xl bg-card p-4">
             <div class="text-muted-foreground">Net worth</div>
-            <div class="text-[2.15rem] font-bold tabular-nums leading-tight tracking-tight">{{ money(netWorth) }}</div>
+            <div class="text-[calc(2.15rem*var(--text-scale))] font-bold tabular-nums leading-tight tracking-tight">{{ money(netWorth) }}</div>
             <div class="mt-3 grid grid-cols-2 gap-3 border-t pt-3">
                 <div>
                     <div class="text-sm text-muted-foreground">You have</div>
@@ -55,9 +55,9 @@ const rows = computed(() => [
             </div>
             <ul v-if="rows.length" class="divide-y overflow-hidden rounded-2xl bg-card">
                 <li v-for="a in rows" :key="a.key">
-                    <Link :href="a.href" class="flex min-h-[3.9rem] items-center gap-3 px-3.5 py-2.5 active:bg-muted">
-                        <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary"
-                            ><component :is="accountIcon('invest' in a ? 'invest' : a.type)" class="size-[1.35rem]" aria-hidden="true"
+                    <Link :href="a.href" class="flex min-h-[3.25rem] items-center gap-3 px-3.5 py-2 active:bg-muted">
+                        <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary"
+                            ><component :is="accountIcon('invest' in a ? 'invest' : a.type)" class="size-5" aria-hidden="true"
                         /></span>
                         <span class="min-w-0 flex-1">
                             <span class="block font-semibold leading-snug">{{ a.name }}</span>
@@ -78,9 +78,9 @@ const rows = computed(() => [
                 <Link :href="route('transactions.index')" class="py-1 pl-4 text-primary">See all</Link>
             </div>
             <ul class="divide-y overflow-hidden rounded-2xl bg-card">
-                <li v-for="t in recentTransactions.slice(0, 5)" :key="t.id" class="flex min-h-[3.9rem] items-center gap-3 px-3.5 py-2.5">
-                    <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary"
-                        ><component :is="categoryIcon(t.category)" class="size-[1.35rem]" aria-hidden="true"
+                <li v-for="t in recentTransactions.slice(0, 5)" :key="t.id" class="flex min-h-[3.25rem] items-center gap-3 px-3.5 py-2">
+                    <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary"
+                        ><component :is="categoryIcon(t.category)" class="size-5" aria-hidden="true"
                     /></span>
                     <span class="min-w-0 flex-1">
                         <span class="block truncate font-semibold leading-snug">{{ t.payee }}</span>

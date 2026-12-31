@@ -96,9 +96,10 @@ html {
  * limited to narrow screens, so the computer version keeps its own look.
  */
 @media screen and (max-width: 767px) {
-    /* All sizes in the app follow this, so text and buttons grow together. */
+    /* Text follows --text-scale; buttons and rows keep a size that is easy to tap. */
     html {
-        font-size: 18px;
+        --text-scale: 0.8125;
+        font-size: 16px;
         -webkit-text-size-adjust: 100%;
         -webkit-tap-highlight-color: transparent;
     }
@@ -110,6 +111,7 @@ html {
 
     body {
         font-family: var(--font-sans);
+        font-size: calc(1rem * var(--text-scale));
         overscroll-behavior-y: none;
     }
 
@@ -154,11 +156,11 @@ html {
         display: none;
     }
 
-    /* Filled fields and buttons, big enough that iPhone doesn't zoom in when typing. */
+    /* Filled fields and buttons. The viewport tag keeps iPhone from zooming in when typing. */
     input:not([type='checkbox'], [type='radio']),
     select,
     textarea {
-        font-size: 1rem;
+        font-size: calc(1rem * var(--text-scale));
     }
 
     input.bg-background,
@@ -177,7 +179,7 @@ html {
 
     /* Charts are drawn a little smaller than life here, so their labels need to be bigger. */
     main svg text {
-        font-size: 13px !important;
+        font-size: 11px !important;
     }
 
     input[type='checkbox'] {

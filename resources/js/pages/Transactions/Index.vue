@@ -440,11 +440,11 @@ const pageLinks = computed(() => props.transactions.links.map((l) => ({ ...l, la
                             <div class="w-0 min-w-0 flex-1">
                                 <button
                                     type="button"
-                                    class="flex min-h-[3.9rem] w-full items-center gap-3 px-3.5 py-2.5 text-left active:bg-muted"
+                                    class="flex min-h-[3.25rem] w-full items-center gap-3 px-3.5 py-2 text-left active:bg-muted"
                                     @click="edit(t)"
                                 >
-                                    <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary"
-                                        ><component :is="categoryIcon(t.category)" class="size-[1.35rem]" aria-hidden="true"
+                                    <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary"
+                                        ><component :is="categoryIcon(t.category)" class="size-5" aria-hidden="true"
                                     /></span>
                                     <div class="min-w-0 flex-1">
                                         <div class="truncate font-semibold leading-snug">

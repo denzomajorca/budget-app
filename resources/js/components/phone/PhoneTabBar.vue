@@ -34,7 +34,7 @@ useEventListener(document, 'visibilitychange', () => {
             v-for="t in tabs"
             :key="t.href"
             :href="t.href"
-            class="flex min-h-[3.1rem] flex-1 flex-col items-center justify-center gap-0.5 text-[0.75rem] font-semibold"
+            class="flex min-h-[3.1rem] flex-1 flex-col items-center justify-center gap-0.5 text-[calc(0.78rem*var(--text-scale))] font-semibold"
             :class="current === t.href ? 'text-primary' : 'text-muted-foreground'"
             :aria-current="current === t.href ? 'page' : undefined"
         >

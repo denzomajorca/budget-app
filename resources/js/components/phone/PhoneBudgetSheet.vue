@@ -57,7 +57,7 @@ function takeGuess() {
                 <p v-if="error" class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
                 <button
                     type="submit"
-                    class="mt-1 h-[3.1rem] rounded-2xl bg-primary text-[1.05rem] font-bold text-primary-foreground disabled:opacity-40"
+                    class="mt-1 h-[3.1rem] rounded-2xl bg-primary text-[calc(1.05rem*var(--text-scale))] font-bold text-primary-foreground disabled:opacity-40"
                     :disabled="saving"
                 >
                     Save

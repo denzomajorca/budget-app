@@ -53,7 +53,7 @@ const groups = computed(() => [
         <div class="mx-auto flex w-full max-w-xl flex-col gap-5 px-4 pt-2">
             <ul v-for="(items, i) in groups" :key="i" class="divide-y overflow-hidden rounded-2xl bg-card">
                 <li v-for="m in items" :key="m.href">
-                    <Link :href="m.href" class="flex min-h-[3.4rem] items-center gap-3 px-3.5 py-2 active:bg-muted">
+                    <Link :href="m.href" class="flex min-h-[3.1rem] items-center gap-3 px-3.5 py-2 active:bg-muted">
                         <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary"
                             ><component :is="m.icon" class="size-5" aria-hidden="true"
                         /></span>
@@ -66,7 +66,7 @@ const groups = computed(() => [
                 method="post"
                 :href="route('logout')"
                 as="button"
-                class="flex min-h-[3.4rem] items-center justify-center gap-2 rounded-2xl bg-card font-semibold text-red-600 active:bg-muted dark:text-red-400"
+                class="flex min-h-[3.1rem] items-center justify-center gap-2 rounded-2xl bg-card font-semibold text-red-600 active:bg-muted dark:text-red-400"
             >
                 <LogOut class="size-5" aria-hidden="true" />Log out
             </Link>

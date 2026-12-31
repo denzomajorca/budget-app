@@ -44,7 +44,10 @@ const over = (l: L) => l.budget !== null && l.spent > l.budget;
 <template>
     <div class="flex flex-col gap-4">
         <section class="rounded-2xl bg-card p-4">
-            <div class="text-[1.75rem] font-bold tabular-nums leading-tight tracking-tight" :class="left < 0 ? 'text-red-600 dark:text-red-400' : ''">
+            <div
+                class="text-[calc(1.75rem*var(--text-scale))] font-bold tabular-nums leading-tight tracking-tight"
+                :class="left < 0 ? 'text-red-600 dark:text-red-400' : ''"
+            >
                 {{ money(Math.abs(left)) }} {{ left < 0 ? 'over' : 'left' }}
             </div>
             <div class="tabular-nums text-muted-foreground">{{ money(totals.spent) }} spent of {{ money(totals.budget) }}</div>
@@ -66,11 +69,11 @@ const over = (l: L) => l.budget !== null && l.spent > l.budget;
                 <li v-for="l in lines" :key="l.category_id">
                     <button
                         type="button"
-                        class="flex min-h-[4.2rem] w-full items-center gap-3 px-3.5 py-2.5 text-left active:bg-muted"
+                        class="flex min-h-[3.25rem] w-full items-center gap-3 px-3.5 py-2 text-left active:bg-muted"
                         @click="emit('pick', l)"
                     >
-                        <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary"
-                            ><component :is="icon(l)" class="size-[1.35rem]" aria-hidden="true"
+                        <span class="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary"
+                            ><component :is="icon(l)" class="size-5" aria-hidden="true"
                         /></span>
                         <span class="min-w-0 flex-1">
                             <span class="flex items-baseline justify-between gap-2">
@@ -110,7 +113,7 @@ const over = (l: L) => l.budget !== null && l.spent > l.budget;
                 </button>
                 <ul v-if="showNotDue" class="divide-y border-t">
                     <li v-for="l in notDue" :key="l.category_id">
-                        <button type="button" class="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left" @click="emit('pick', l)">
+                        <button type="button" class="flex w-full items-center justify-between gap-3 px-3.5 py-2 text-left" @click="emit('pick', l)">
                             <span class="min-w-0">
                                 <span class="block font-semibold">{{ l.name + shared(l) }}</span>
                                 <span v-if="nextDue(l)" class="block text-sm text-muted-foreground">Next in {{ nextDue(l) }}</span>

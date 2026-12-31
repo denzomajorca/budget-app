@@ -26,7 +26,7 @@ const adding = ref(false);
             <ChevronLeft class="size-6" aria-hidden="true" />{{ back.title }}
         </Link>
         <div class="flex min-h-11 items-center justify-between gap-3">
-            <h1 data-phone-title class="text-[1.85rem] font-bold leading-tight tracking-tight">{{ title }}</h1>
+            <h1 data-phone-title class="text-[calc(1.85rem*var(--text-scale))] font-bold leading-tight tracking-tight">{{ title }}</h1>
             <button
                 v-if="isTab && path !== '/more'"
                 type="button"

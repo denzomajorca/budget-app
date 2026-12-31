@@ -112,7 +112,11 @@ function save() {
                     {{ d[1] }}
                 </button>
             </div>
-            <output class="block text-center text-[3rem] font-bold tabular-nums leading-none tracking-tight" aria-label="Amount">{{ shown }}</output>
+            <output
+                class="block text-center text-[calc(3rem*var(--text-scale))] font-bold tabular-nums leading-none tracking-tight"
+                aria-label="Amount"
+                >{{ shown }}</output
+            >
 
             <div class="-mx-[1.1rem] flex gap-2 overflow-x-auto px-[1.1rem] py-0.5 [scrollbar-width:none]">
                 <button
@@ -161,7 +165,7 @@ function save() {
                     v-for="k in ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '<']"
                     :key="k"
                     type="button"
-                    class="grid h-[2.7rem] touch-manipulation place-items-center rounded-xl bg-secondary text-[1.4rem] font-medium active:bg-accent"
+                    class="grid h-[2.7rem] touch-manipulation place-items-center rounded-xl bg-secondary text-[calc(1.4rem*var(--text-scale))] font-medium active:bg-accent"
                     :aria-label="k === '<' ? 'Delete the last digit' : undefined"
                     @click="press(k)"
                 >
@@ -171,7 +175,7 @@ function save() {
             <p v-if="form.hasErrors" class="text-sm text-red-600 dark:text-red-400">{{ Object.values(form.errors)[0] }}</p>
             <button
                 type="button"
-                class="h-[3.1rem] rounded-2xl bg-primary text-[1.05rem] font-bold text-primary-foreground disabled:opacity-40"
+                class="h-[3.1rem] rounded-2xl bg-primary text-[calc(1.05rem*var(--text-scale))] font-bold text-primary-foreground disabled:opacity-40"
                 :disabled="!ready"
                 @click="save"
             >
