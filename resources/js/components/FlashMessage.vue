@@ -24,7 +24,7 @@ watch(
     <div
         v-if="visible && message"
         role="status"
-        class="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-lg bg-foreground px-4 py-2.5 text-sm text-background shadow-lg"
+        class="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-lg bg-foreground px-4 py-2.5 text-sm text-background shadow-lg max-md:bottom-[calc(6rem+env(safe-area-inset-bottom))] max-md:whitespace-nowrap"
     >
         <CheckCircle2 class="size-4" />{{ message }}
     </div>

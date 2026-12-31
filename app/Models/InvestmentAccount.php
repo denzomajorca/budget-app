@@ -43,6 +43,20 @@ class InvestmentAccount extends Model
         return $this->hasMany(InvestmentImport::class);
     }
 
+    /** Every investment account with its latest statement value, for lists that sit next to the bank accounts. */
+    public static function latestValues(): array
+    {
+        return static::with(['balances' => fn ($q) => $q->orderByDesc('date')])->orderBy('name')->get()
+            ->map(fn (self $a) => [
+                'id' => $a->id,
+                'name' => $a->name,
+                'kind_label' => self::KINDS[$a->kind] ?? $a->kind,
+                'institution' => $a->institution,
+                'value' => $a->balances->first()?->balance,
+                'as_of' => $a->balances->first()?->date?->toDateString(),
+            ])->all();
+    }
+
     /** Value of the latest saved balance, or null when none is saved yet. */
     public static function totalValue(): int
     {

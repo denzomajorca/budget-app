@@ -90,3 +90,135 @@ html {
         @apply bg-background text-foreground;
     }
 }
+
+/*
+ * The phone design ("Light lists", dark by default). Everything here is
+ * limited to narrow screens, so the computer version keeps its own look.
+ */
+@media screen and (max-width: 767px) {
+    /* All sizes in the app follow this, so text and buttons grow together. */
+    html {
+        font-size: 18px;
+        -webkit-text-size-adjust: 100%;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    body,
+    html {
+        --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', ui-sans-serif, system-ui, sans-serif;
+    }
+
+    body {
+        font-family: var(--font-sans);
+        overscroll-behavior-y: none;
+    }
+
+    :root {
+        --background: 240 24% 96%;
+        --muted-foreground: 225 6% 38%;
+        --primary: 214 88% 43%;
+        --primary-foreground: 0 0% 100%;
+        --secondary: 240 10% 92%;
+        --border: 240 8% 89%;
+        --ring: 214 88% 43%;
+        --radius: 1rem;
+    }
+
+    .dark {
+        --background: 0 0% 0%;
+        --foreground: 0 0% 100%;
+        --card: 240 3% 11%;
+        --popover: 240 3% 15%;
+        --muted: 240 2% 17%;
+        --muted-foreground: 240 4% 68%;
+        --secondary: 240 2% 19%;
+        --accent: 240 2% 22%;
+        --border: 240 2% 21%;
+        --input: 240 2% 26%;
+        --primary: 212 100% 68%;
+        --primary-foreground: 220 60% 8%;
+        --ring: 212 100% 68%;
+    }
+
+    .dark {
+        color-scheme: dark;
+    }
+
+    /* Long names shorten instead of pushing the page wider than the screen. */
+    main {
+        min-width: 0;
+    }
+
+    /* The phone header already shows the page's name. */
+    main h1:not([data-phone-title]) {
+        display: none;
+    }
+
+    /* Filled fields and buttons, big enough that iPhone doesn't zoom in when typing. */
+    input:not([type='checkbox'], [type='radio']),
+    select,
+    textarea {
+        font-size: 1rem;
+    }
+
+    input.bg-background,
+    select.bg-background,
+    button.bg-background,
+    a.bg-background {
+        background-color: hsl(var(--secondary));
+        border-color: transparent;
+        box-shadow: none;
+    }
+
+    /* Amounts stay on one line; wide tables scroll sideways. */
+    td.text-right {
+        white-space: nowrap;
+    }
+
+    /* Charts are drawn a little smaller than life here, so their labels need to be bigger. */
+    main svg text {
+        font-size: 13px !important;
+    }
+
+    input[type='checkbox'] {
+        width: 1.35rem;
+        height: 1.35rem;
+    }
+
+    /* Dialogs slide up from the bottom, like in Apple's apps. */
+    [data-phone-sheet] {
+        top: auto;
+        bottom: 0;
+        left: 0;
+        max-width: none;
+        transform: none !important;
+        border: 0;
+        border-radius: 1.5rem 1.5rem 0 0 !important;
+        background-color: hsl(var(--card));
+        padding: 1.25rem 1.1rem calc(1.25rem + env(safe-area-inset-bottom));
+        animation: phone-sheet-in 0.25s ease-out !important;
+    }
+
+    [data-phone-sheet][data-state='closed'] {
+        animation: phone-sheet-out 0.18s ease-in forwards !important;
+    }
+
+    @keyframes phone-sheet-in {
+        from {
+            transform: translateY(100%);
+        }
+    }
+
+    @keyframes phone-sheet-out {
+        to {
+            transform: translateY(100%);
+        }
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    [data-phone-sheet],
+    [data-phone-sheet][data-state='closed'] {
+        animation-duration: 0.01ms !important;
+    }
+}

@@ -99,9 +99,9 @@ function change(a: number, b: number): { text: string; pct: string; cls: string 
                     >
                         <option v-for="p in periods" :key="p.key" :value="p.key">{{ p.label }}</option>
                     </NativeSelect>
-                    <label class="flex items-center gap-2 text-sm text-muted-foreground">
+                    <label class="flex min-w-0 items-center gap-2 text-sm text-muted-foreground max-md:w-full max-md:flex-wrap">
                         compared with
-                        <NativeSelect :model-value="cmp" class="w-auto" @update:model-value="(v) => go({ cmp: String(v) })">
+                        <NativeSelect :model-value="cmp" class="w-auto max-md:w-full" @update:model-value="(v) => go({ cmp: String(v) })">
                             <option v-if="type !== 'year'" value="prev">the {{ type }} before</option>
                             <option value="ly">{{ type === 'year' ? 'the year before' : `the same ${type} last year` }}</option>
                         </NativeSelect>
@@ -154,7 +154,7 @@ function change(a: number, b: number): { text: string; pct: string; cls: string 
                 <CardContent class="p-6 text-sm text-muted-foreground">No spending in {{ a.label }} or {{ b.label }}.</CardContent>
             </Card>
 
-            <Card v-else class="overflow-hidden">
+            <Card v-else class="overflow-hidden max-md:overflow-x-auto">
                 <table class="w-full text-sm">
                     <thead class="bg-muted/50 text-left text-muted-foreground">
                         <tr>

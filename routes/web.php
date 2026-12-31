@@ -8,6 +8,7 @@ use App\Http\Controllers\ImportController;
 use App\Http\Controllers\InvestmentController;
 use App\Http\Controllers\MonthlyController;
 use App\Http\Controllers\PayeeRuleController;
+use App\Http\Controllers\PhoneController;
 use App\Http\Controllers\PlanController;
 use App\Http\Controllers\ReportsController;
 use App\Http\Controllers\RetirementController;
@@ -23,6 +24,8 @@ Route::get('dashboard', DashboardController::class)
     ->name('dashboard');
 
 Route::middleware('auth')->group(function () {
+    Route::get('more', [PhoneController::class, 'more'])->name('more');
+    Route::get('quick-add', [PhoneController::class, 'quickAdd'])->name('quick-add');
     Route::resource('accounts', AccountController::class)->only(['index', 'store', 'update', 'destroy']);
     Route::resource('categories', CategoryController::class)->only(['index', 'store', 'update', 'destroy']);
     Route::post('transactions/bulk', [TransactionController::class, 'bulk'])->name('transactions.bulk');
