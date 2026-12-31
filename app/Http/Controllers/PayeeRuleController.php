@@ -25,7 +25,7 @@ class PayeeRuleController extends Controller
         PayeeRule::updateOrCreate(['match' => $match], ['category_id' => $data['category_id']]);
 
         $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], $match).'%';
-        $n = Transaction::where('needs_review', true)->whereNull('transfer_id')
+        $n = Transaction::where('needs_review', true)->whereNull('transfer_id')->notSplit()
             ->whereRaw('lower(payee) like ?', [$like])
             ->update(['category_id' => $data['category_id'], 'needs_review' => false]);
         Transfers::pair();

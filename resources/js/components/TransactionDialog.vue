@@ -1,15 +1,23 @@
 <script setup lang="ts">
 import InputError from '@/components/InputError.vue';
 import NativeSelect from '@/components/NativeSelect.vue';
+import SplitParts, { type Part } from '@/components/SplitParts.vue';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { groupByKind } from '@/lib/categories';
-import { centsToInput, today } from '@/lib/money';
+import { centsToInput, toCents, today } from '@/lib/money';
 import { router, useForm } from '@inertiajs/vue3';
-import { nextTick, ref, watch } from 'vue';
+import { Split } from 'lucide-vue-next';
+import { computed, nextTick, ref, watch } from 'vue';
 
+export interface TxnSplit {
+    label: string | null;
+    amount: number;
+    category_id: number | null;
+    category: string | null;
+}
 export interface Txn {
     id: number;
     date: string;
@@ -18,6 +26,7 @@ export interface Txn {
     memo: string | null;
     account_id: number;
     category_id: number | null;
+    splits: TxnSplit[];
 }
 export interface CategoryOption {
     id: number;
@@ -43,6 +52,7 @@ const form = useForm({
     amount: '',
     category_id: null as number | null,
     memo: '',
+    splits: [] as Part[],
 });
 
 watch(open, (isOpen) => {
@@ -57,6 +67,13 @@ watch(open, (isOpen) => {
     form.amount = t ? centsToInput(t.amount) : '';
     form.category_id = t?.category_id ?? null;
     form.memo = t?.memo ?? '';
+    form.splits = (t?.splits ?? []).map((s, i) => ({
+        key: i,
+        label: s.label ?? '',
+        category_id: s.category_id,
+        amount: centsToInput(s.amount),
+        auto: false,
+    }));
 });
 
 // Picking an income category switches the amount to money in, and back.
@@ -66,6 +83,26 @@ async function categoryPicked() {
     if (kind === 'income') form.direction = 'in';
     else if (kind === 'expense') form.direction = 'out';
 }
+
+const total = computed(() => toCents(form.amount));
+const partsReady = computed(
+    () =>
+        form.splits.length === 0 ||
+        (form.splits.every((p) => toCents(p.amount) > 0) && form.splits.reduce((sum, p) => sum + toCents(p.amount), 0) === total.value),
+);
+function startSplit() {
+    form.splits = [
+        { key: 0, label: '', category_id: form.category_id, amount: '', auto: false },
+        { key: 1, label: '', category_id: null, amount: '', auto: true },
+    ];
+}
+function stopSplit() {
+    form.category_id = form.splits[0]?.category_id ?? null;
+    form.splits = [];
+    form.clearErrors('splits');
+}
+/** Problems with the parts come back as "splits" or "splits.0.amount". */
+const splitError = computed(() => Object.entries(form.errors).find(([k]) => k.startsWith('splits'))?.[1]);
 
 function save() {
     const opts = { preserveScroll: true, onSuccess: () => (open.value = false) };
@@ -132,8 +169,21 @@ function destroy() {
                         <InputError :message="form.errors.amount" />
                     </div>
                 </div>
-                <div class="grid gap-2">
-                    <Label for="t-cat">Category</Label>
+                <div v-if="form.splits.length" class="grid gap-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-sm font-medium">Split into parts</span>
+                        <Button type="button" variant="ghost" size="sm" class="-mr-2" @click="stopSplit">Remove split</Button>
+                    </div>
+                    <SplitParts v-model="form.splits" :total="total" :categories="categories" />
+                    <InputError :message="splitError" />
+                </div>
+                <div v-else class="grid gap-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <Label for="t-cat">Category</Label>
+                        <Button type="button" variant="outline" size="sm" :disabled="total === 0" @click="startSplit"
+                            ><Split class="size-4" />Split</Button
+                        >
+                    </div>
                     <NativeSelect id="t-cat" v-model="form.category_id" @change="categoryPicked">
                         <option :value="null">Uncategorized</option>
                         <optgroup v-for="g in groupByKind(categories)" :key="g.kind" :label="g.title">
@@ -168,7 +218,7 @@ function destroy() {
                     >Delete</Button
                 >
                 <span v-else />
-                <Button v-if="accounts.length" type="submit" form="txn-form" :disabled="form.processing">Save</Button>
+                <Button v-if="accounts.length" type="submit" form="txn-form" :disabled="form.processing || !partsReady">Save</Button>
             </DialogFooter>
         </DialogContent>
     </Dialog>

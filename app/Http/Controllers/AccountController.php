@@ -100,14 +100,14 @@ class AccountController extends Controller
             $bank = -abs($bank);
         }
 
-        $txns = $account->transactions()->with(['category.parent', 'transfer.account:id,name', 'import:id,file_name'])
+        $txns = $account->transactions()->with(['category.parent', 'transfer.account:id,name', 'import:id,file_name'])->withSplits()
             ->orderBy('date')->orderBy('id')->get();
         $row = fn (Transaction $t) => [
             'id' => $t->id,
             'date' => $t->date->format('Y-m-d'),
             'payee' => $t->payee,
             'amount' => $t->amount,
-            'category' => $t->category ? ($t->category->parent ? $t->category->parent->name.' › ' : '').$t->category->name : null,
+            'category' => $t->categoryText(),
             'file' => $t->import?->file_name,
             'other_account' => $t->transfer?->account?->name,
         ];

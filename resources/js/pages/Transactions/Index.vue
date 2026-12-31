@@ -2,7 +2,7 @@
 import NativeSelect from '@/components/NativeSelect.vue';
 import PageBody from '@/components/PageBody.vue';
 import PageHeader from '@/components/PageHeader.vue';
-import TransactionDialog, { type CategoryOption, type Txn } from '@/components/TransactionDialog.vue';
+import TransactionDialog, { type CategoryOption, type Txn, type TxnSplit } from '@/components/TransactionDialog.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -97,8 +97,14 @@ function categoryText(t: Row) {
     if (t.is_transfer) return (t.category ?? 'Transfer') + ' (no match found)';
     return t.category ?? 'Uncategorized';
 }
+/** "YouTube: Entertainment › Streaming"; phones show only the subcategory. */
+function partText(p: TxnSplit, short = false) {
+    const category = (short ? p.category?.split(' › ').pop() : p.category) ?? 'Uncategorized';
+    return p.label ? `${p.label}: ${category}` : category;
+}
 /** Phones have room for one line: "Groceries, Amex". A paired transfer already names both accounts. */
 function phoneDetail(t: Row, withDate: boolean) {
+    if (t.splits.length) return [withDate ? shortDate(t.date) : '', `Split in ${t.splits.length}`, t.account].filter(Boolean).join(', ');
     const what = t.transfer
         ? categoryText(t)
         : [t.is_transfer ? categoryText(t) : (t.category?.split(' › ').pop() ?? 'Uncategorized'), t.account].join(', ');
@@ -459,6 +465,12 @@ const pageLinks = computed(() => props.transactions.links.map((l) => ({ ...l, la
                                             >
                                         </div>
                                         <div class="truncate text-sm text-muted-foreground">{{ phoneDetail(t, !d.date) }}</div>
+                                        <ul v-if="t.splits.length" class="mt-0.5 text-sm text-muted-foreground">
+                                            <li v-for="(p, i) in t.splits" :key="i" class="flex gap-2">
+                                                <span class="min-w-0 truncate">{{ partText(p, true) }}</span>
+                                                <span class="ml-auto shrink-0 tabular-nums">{{ money(p.amount) }}</span>
+                                            </li>
+                                        </ul>
                                     </div>
                                     <div class="font-semibold tabular-nums" :class="t.amount > 0 ? 'text-emerald-700 dark:text-emerald-400' : ''">
                                         {{ money(t.amount) }}
@@ -483,7 +495,7 @@ const pageLinks = computed(() => props.transactions.links.map((l) => ({ ...l, la
                                         >Outside the app</Button
                                     >
                                 </div>
-                                <div v-if="(t.needs_review || !t.category_id) && !t.transfer" class="px-3 pb-3">
+                                <div v-if="(t.needs_review || !t.category_id) && !t.transfer && !t.splits.length" class="px-3 pb-3">
                                     <NativeSelect
                                         class="h-9 py-0"
                                         :model-value="t.category_id ? String(t.category_id) : ''"
@@ -589,6 +601,12 @@ const pageLinks = computed(() => props.transactions.links.map((l) => ({ ...l, la
                                 </td>
                                 <td @click.stop>
                                     <div v-if="t.transfer" class="text-muted-foreground" @click="edit(t)">{{ categoryText(t) }}</div>
+                                    <ul v-else-if="t.splits.length" class="px-2 text-muted-foreground" @click="edit(t)">
+                                        <li v-for="(p, i) in t.splits" :key="i" class="flex gap-3">
+                                            <span class="min-w-0">{{ partText(p) }}</span>
+                                            <span class="ml-auto shrink-0 tabular-nums">{{ money(p.amount) }}</span>
+                                        </li>
+                                    </ul>
                                     <NativeSelect
                                         v-else
                                         class="h-8 border-transparent bg-transparent px-2 py-0 hover:border-input md:h-8"

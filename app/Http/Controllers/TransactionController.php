@@ -6,6 +6,7 @@ use App\Models\Account;
 use App\Models\Category;
 use App\Models\PayeeRule;
 use App\Models\Transaction;
+use App\Models\TransactionSplit;
 use App\Rules\MoneyAmount;
 use App\Support\Money;
 use App\Support\Transfers;
@@ -14,6 +15,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -34,10 +36,11 @@ class TransactionController extends Controller
             'dir' => ['nullable', Rule::in(['asc', 'desc'])],
         ]);
 
-        $query = $this->filtered($filters);
-        $totals = (clone $query)->selectRaw('coalesce(sum(case when amount > 0 then amount else 0 end), 0) as money_in, coalesce(sum(case when amount < 0 then amount else 0 end), 0) as money_out, count(*) as n')->first();
+        $lines = $this->filtered($filters);
+        // Filtered by category or label, a split charge counts only the parts that match.
+        $totals = (clone $lines)->selectRaw('coalesce(sum(case when amount > 0 then amount else 0 end), 0) as money_in, coalesce(sum(case when amount < 0 then amount else 0 end), 0) as money_out, count(distinct id) as n')->first();
 
-        $page = $query->with(['account:id,name', 'category.parent', 'transfer.account:id,name'])
+        $page = Transaction::whereIn('id', $lines->select('id'))->with(['account:id,name', 'category.parent', 'transfer.account:id,name'])->withSplits()
             ->tap(fn ($q) => $this->sorted($q, $filters['sort'] ?? 'date', $filters['dir'] ?? 'desc'))
             ->paginate(50)->withQueryString()
             ->through(fn (Transaction $t) => $this->present($t, ($filters['transfers'] ?? null) === 'unpaired'));
@@ -48,7 +51,7 @@ class TransactionController extends Controller
             'filters' => array_merge(['account' => null, 'category' => null, 'from' => null, 'to' => null, 'q' => null, 'import' => null, 'transfers' => null, 'review' => null, 'sort' => null, 'dir' => null], $filters),
             'unpaired_transfers' => Transfers::unpairedCount(),
             'to_review' => Transaction::where('needs_review', true)->count(),
-            'uncategorized' => Transaction::whereNull('category_id')->count(),
+            'uncategorized' => Transaction::lines()->whereNull('category_id')->distinct()->count('id'),
             'rules' => PayeeRule::with('category.parent')->orderBy('match')->get()->map(fn (PayeeRule $r) => ['id' => $r->id, 'match' => $r->match, 'category' => $r->category?->label()]),
             'accounts' => Account::orderBy('is_archived')->orderBy('name')->get(['id', 'name', 'is_archived']),
             'categories' => Category::options(),
@@ -69,6 +72,12 @@ class TransactionController extends Controller
             'account' => $t->account?->name,
             'category_id' => $t->category_id,
             'category' => $t->category?->label(),
+            'splits' => TransactionSplit::ready() ? $t->splits->map(fn (TransactionSplit $s) => [
+                'label' => $s->label,
+                'amount' => $s->amount,
+                'category_id' => $s->category_id,
+                'category' => $s->category?->label(),
+            ])->values() : [],
             'needs_review' => $t->needs_review,
             'is_transfer' => $t->category?->kind === 'transfer',
             'transfer_outside' => $t->transfer_outside,
@@ -91,6 +100,9 @@ class TransactionController extends Controller
     public function pair(Request $request, Transaction $transaction): RedirectResponse
     {
         $other = Transaction::findOrFail($request->validate(['other_id' => ['required', 'integer']])['other_id']);
+        if (Transaction::whereKey([$transaction->id, $other->id])->notSplit()->count() !== 2) {
+            return back()->withErrors(['other_id' => 'One of those is split into parts. Remove the split first.']);
+        }
         if ($other->account_id === $transaction->account_id || $other->amount !== -$transaction->amount || $other->transfer_id || $transaction->transfer_id) {
             return back()->withErrors(['other_id' => "Those two can't be paired: they need opposite amounts in different accounts, and neither can already be paired."]);
         }
@@ -104,7 +116,14 @@ class TransactionController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        Transaction::create($this->validated($request));
+        $data = $this->validated($request);
+        $splits = $this->validatedSplits($request, $data);
+        DB::transaction(function () use ($data, $splits) {
+            $t = Transaction::create(($splits ? ['category_id' => null] : []) + $data);
+            if ($splits) {
+                $t->splits()->createMany($splits);
+            }
+        });
         Transfers::pair();
 
         return back()->with('status', 'Transaction added.');
@@ -113,15 +132,23 @@ class TransactionController extends Controller
     public function update(Request $request, Transaction $transaction): RedirectResponse
     {
         $data = $this->validated($request);
+        $splits = $this->validatedSplits($request, $data);
+        if ($splits) {
+            $data['category_id'] = null; // the parts have their own
+        }
         $relinks = $data['amount'] !== $transaction->amount || (int) $data['account_id'] !== $transaction->account_id
             || abs($transaction->date->diffInDays($data['date'])) > Transfers::WINDOW_DAYS
             || ! ($data['category_id'] && Category::whereKey($data['category_id'])->where('kind', 'transfer')->exists());
-        DB::transaction(function () use ($transaction, $data, $relinks) {
+        DB::transaction(function () use ($transaction, $data, $relinks, $splits) {
             if ($relinks && $transaction->transfer_id) {
                 Transaction::whereKey($transaction->transfer_id)->update(['transfer_id' => null]);
                 $data['transfer_id'] = null;
             }
             $transaction->update($data + ['needs_review' => false]);
+            if (TransactionSplit::ready()) {
+                $transaction->splits()->delete();
+                $transaction->splits()->createMany($splits);
+            }
         });
         Transfers::pair();
 
@@ -147,7 +174,14 @@ class TransactionController extends Controller
         $query = ! empty($data['all'])
             ? $this->filtered(array_intersect_key((array) ($data['filters'] ?? []), array_flip(['account', 'category', 'from', 'to', 'q', 'import', 'transfers', 'review'])))
             : Transaction::whereIn('id', $data['ids']);
-        $ids = $query->pluck('id');
+        $ids = $query->pluck('id')->unique()->values();
+        // One category can't replace the parts of a split charge; those are changed one at a time.
+        $left = 0;
+        if ($data['action'] === 'category' && TransactionSplit::ready()) {
+            $split = $ids->chunk(500)->flatMap(fn ($c) => TransactionSplit::whereIn('transaction_id', $c)->distinct()->pluck('transaction_id'));
+            $left = $split->count();
+            $ids = $ids->diff($split)->values();
+        }
 
         $n = DB::transaction(function () use ($ids, $data) {
             $n = 0;
@@ -177,7 +211,7 @@ class TransactionController extends Controller
         $what = $n === 1 ? '1 transaction' : $n.' transactions';
 
         return back()->with('status', match ($data['action']) {
-            'category' => "Category set on {$what}.",
+            'category' => "Category set on {$what}.".($left ? ' '.($left === 1 ? '1 split transaction was' : "{$left} split transactions were").' left as is. Open a split transaction to change its parts.' : ''),
             'outside' => "{$what} marked as going to or from an account outside the app.",
             default => "{$what} marked reviewed.",
         });
@@ -210,7 +244,7 @@ class TransactionController extends Controller
 
     private function filtered(array $f): Builder
     {
-        return Transaction::query()
+        return Transaction::lines()
             ->when($f['account'] ?? null, fn ($q, $id) => $q->where('account_id', $id))
             ->when($f['category'] ?? null, function ($q, $cat) {
                 if ($cat === 'none') {
@@ -230,8 +264,46 @@ class TransactionController extends Controller
             ->when($f['to'] ?? null, fn ($q, $d) => $q->whereDate('date', '<=', $d))
             ->when($f['q'] ?? null, function ($q, $s) {
                 $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], $s).'%';
-                $q->where(fn ($w) => $w->where('payee', 'like', $like)->orWhere('memo', 'like', $like));
+                $q->where(fn ($w) => $w->where('payee', 'like', $like)->orWhere('bank_payee', 'like', $like)->orWhere('memo', 'like', $like));
             });
+    }
+
+    /**
+     * The parts of a split charge, ready to save, or [] when it isn't split.
+     * Amounts are typed without a sign and must add up to the charge.
+     */
+    private function validatedSplits(Request $request, array $transaction): array
+    {
+        $rows = $request->validate([
+            'splits' => ['nullable', 'array', 'max:20'],
+            'splits.*.label' => ['nullable', 'string', 'max:255'],
+            'splits.*.category_id' => ['nullable', 'integer', Rule::exists('categories', 'id')],
+            'splits.*.amount' => ['required', new MoneyAmount],
+        ], ['splits.*.amount.required' => 'Type an amount for every part.'])['splits'] ?? [];
+        if (! $rows) {
+            return [];
+        }
+        $fail = fn (string $why) => throw ValidationException::withMessages(['splits' => $why]);
+        if (! TransactionSplit::ready()) {
+            $fail('One install step is left before you can split: open the setup page and press Update database.');
+        }
+        if (count($rows) < 2) {
+            $fail('A split needs at least two parts.');
+        }
+        $sign = $transaction['amount'] < 0 ? -1 : 1;
+        $out = [];
+        foreach (array_values($rows) as $i => $r) {
+            $cents = Money::toCents((string) $r['amount']);
+            if ($cents <= 0) {
+                $fail('Every part needs an amount above zero.');
+            }
+            $out[] = ['label' => filled($r['label'] ?? null) ? trim($r['label']) : null, 'category_id' => $r['category_id'] ?? null, 'amount' => $sign * $cents, 'position' => $i];
+        }
+        if (array_sum(array_column($out, 'amount')) !== $transaction['amount']) {
+            $fail('The parts have to add up to the full amount.');
+        }
+
+        return $out;
     }
 
     private function validated(Request $request): array

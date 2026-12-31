@@ -28,7 +28,7 @@ class BudgetMonth
     /** @return array<int,int> category id => cents spent (positive = spent) */
     public static function spent(Carbon $from, Carbon $to): array
     {
-        return Transaction::whereNotNull('category_id')
+        return Transaction::lines()->whereNotNull('category_id')
             ->whereDate('date', '>=', $from->toDateString())
             ->whereDate('date', '<=', $to->toDateString())
             ->groupBy('category_id')
@@ -78,7 +78,7 @@ class BudgetMonth
             $groups[] = $g;
         }
 
-        $uncategorized = -(int) Transaction::whereNull('category_id')->where('amount', '<', 0)
+        $uncategorized = -(int) Transaction::lines()->whereNull('category_id')->where('amount', '<', 0)
             ->whereDate('date', '>=', $this->start->toDateString())->whereDate('date', '<=', $this->end->toDateString())->sum('amount');
 
         // One flat list for the page: subcategories, and main categories that have none, in your order.
