@@ -14,7 +14,7 @@ import {
     type Settings,
     type Table,
 } from '@/lib/importer';
-import { shortDate } from '@/lib/money';
+import { money, shortDate } from '@/lib/money';
 import { router } from '@inertiajs/vue3';
 import { FileText } from 'lucide-vue-next';
 import { computed, onMounted, reactive, ref } from 'vue';
@@ -36,6 +36,8 @@ interface Item {
     counts: MatchCounts | null;
     countedSign: string;
     include: boolean;
+    /** Your answer for each possible repeat, by row position: true = same one, skip it. */
+    answers: Record<number, boolean>;
 }
 const items = reactive<Item[]>([]);
 const loading = ref(true);
@@ -82,6 +84,7 @@ function columnsProblem(s: Settings | null): string {
 
 function apply(it: Item, accountId: number | null) {
     it.accountId = accountId;
+    it.answers = {};
     const { settings, saved } = settingsFor(it, accountId);
     it.settings = settings;
     it.usedSaved = saved;
@@ -106,7 +109,11 @@ const range = (it: Item) => {
     return d.length ? `${shortDate(d[0])} to ${shortDate(d[d.length - 1])}` : '';
 };
 const already = (it: Item) => (it.accountId && it.counts ? (it.counts.exact[it.accountId] ?? 0) : 0);
-const fresh = (it: Item) => (includeDuplicates.value ? good(it).length : Math.max(0, good(it).length - already(it)));
+const maybe = (it: Item) => (it.accountId && it.counts?.maybe ? (it.counts.maybe[it.accountId] ?? {}) : {});
+const maybeList = (it: Item) => Object.entries(maybe(it)).map(([i, m]) => ({ i: Number(i), row: good(it)[Number(i)], saved: m }));
+const skips = (it: Item) => maybeList(it).filter((m) => it.answers[m.i] === true).map((m) => m.i);
+const unanswered = (it: Item) => maybeList(it).filter((m) => it.answers[m.i] === undefined).length;
+const fresh = (it: Item) => (includeDuplicates.value ? good(it).length : Math.max(0, good(it).length - already(it))) - skips(it).length;
 
 function xsrf(): string {
     const m = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]+)/);
@@ -160,6 +167,7 @@ onMounted(async () => {
             counts: null,
             countedSign: '',
             include: false,
+            answers: {},
         };
         try {
             const table = await readFile(file);
@@ -200,6 +208,7 @@ function choose(it: Item, v: string | number | null) {
 }
 
 const chosen = computed(() => items.filter((it) => it.include && it.accountId && !problem(it)));
+const waiting = computed(() => chosen.value.reduce((s, it) => s + unanswered(it), 0));
 const total = computed(() => chosen.value.reduce((s, it) => s + fresh(it), 0));
 const shared = computed(() => {
     const seen = new Map<number, number>();
@@ -220,6 +229,7 @@ function commit() {
                 file_name: it.file.name,
                 skipped: it.rows.length - good(it).length,
                 settings: JSON.parse(JSON.stringify(it.settings)),
+                skip: skips(it),
                 rows: good(it).map((r) => ({ date: r.date, amount: r.amount, payee: r.payee, category: r.category || null, memo: r.memo || null })),
             })),
         },
@@ -271,6 +281,26 @@ function commit() {
                                     <span class="font-medium">{{ fresh(it) }} new</span
                                     ><template v-if="already(it) && !includeDuplicates">, {{ already(it) }} already there and skipped</template>
                                 </p>
+                                <div v-if="it.accountId && maybeList(it).length" class="mt-2 grid gap-2 rounded-md bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100">
+                                    <p>
+                                        {{ maybeList(it).length === 1 ? 'This row' : `These ${maybeList(it).length} rows` }} may already be in the account under
+                                        a different name. {{ maybeList.length === 1 ? "Is it" : "Is each one" }} the same payment?
+                                    </p>
+                                    <div v-for="m in maybeList(it)" :key="m.i" class="grid gap-1.5 rounded border border-amber-200 bg-background/60 p-2 dark:border-amber-800">
+                                        <div class="flex justify-between gap-2">
+                                            <span class="min-w-0"><span class="text-muted-foreground">In the file:</span> {{ shortDate(m.row.date!) }} · {{ m.row.payee }}</span
+                                            ><span class="whitespace-nowrap tabular-nums">{{ money(m.row.amount!) }}</span>
+                                        </div>
+                                        <div class="flex justify-between gap-2">
+                                            <span class="min-w-0"><span class="text-muted-foreground">Already there:</span> {{ shortDate(m.saved.date) }} · {{ m.saved.payee }}</span
+                                            ><span class="whitespace-nowrap tabular-nums">{{ money(m.row.amount!) }}</span>
+                                        </div>
+                                        <div class="flex flex-wrap gap-2">
+                                            <Button size="sm" :variant="it.answers[m.i] === true ? 'default' : 'outline'" @click="it.answers[m.i] = true">Same one, skip it</Button>
+                                            <Button size="sm" :variant="it.answers[m.i] === false ? 'default' : 'outline'" @click="it.answers[m.i] = false">Different, add it</Button>
+                                        </div>
+                                    </div>
+                                </div>
                             </template>
                         </div>
                     </div>
@@ -308,7 +338,7 @@ function commit() {
             <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
             <div class="flex flex-wrap gap-2">
                 <Button variant="outline" @click="emit('cancel')">Back</Button>
-                <Button :disabled="saving || !chosen.length || total === 0" @click="commit">
+                <Button :disabled="saving || !chosen.length || total === 0 || waiting > 0" @click="commit">
                     {{
                         saving
                             ? 'Importing…'
@@ -316,6 +346,9 @@ function commit() {
                     }}
                 </Button>
             </div>
+            <p v-if="waiting" class="text-sm text-amber-700 dark:text-amber-400">
+                Answer the {{ waiting }} possible {{ waiting === 1 ? 'repeat' : 'repeats' }} above to import.
+            </p>
             <p class="text-xs text-muted-foreground">Each file can be undone on its own afterwards, under Recent imports.</p>
         </CardContent>
     </Card>

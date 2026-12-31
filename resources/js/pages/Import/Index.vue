@@ -167,14 +167,19 @@ const mappingError = computed(() => {
 // Preview
 const rows = ref<ParsedRow[]>([]);
 const dup = ref<boolean[]>([]);
+/** Rows that may already be there under another name, by row position, and your answer for each (true = same one, skip it). */
+const maybe = ref<Record<number, { date: string; payee: string }>>({});
+const answers = ref<Record<number, boolean>>({});
+const maybeList = computed(() => Object.entries(maybe.value).map(([i, saved]) => ({ i: Number(i), row: rows.value[Number(i)], saved })));
+const unanswered = computed(() => maybeList.value.filter((m) => answers.value[m.i] === undefined).length);
 const newCategories = ref<string[]>([]);
 const includeDuplicates = ref(false);
 const checking = ref(false);
 const previewError = ref('');
-const good = computed(() => rows.value.map((r, i) => ({ r, dup: dup.value[i] ?? false })).filter((x) => !x.r.error));
+const good = computed(() => rows.value.map((r, i) => ({ r, i, dup: dup.value[i] ?? false })).filter((x) => !x.r.error));
 const bad = computed(() => rows.value.filter((r) => r.error));
 const dupCount = computed(() => good.value.filter((x) => x.dup).length);
-const toImport = computed(() => good.value.filter((x) => includeDuplicates.value || !x.dup).map((x) => x.r));
+const toImport = computed(() => good.value.filter((x) => (includeDuplicates.value || !x.dup) && answers.value[x.i] !== true).map((x) => x.r));
 const totalIn = computed(() => toImport.value.reduce((s, r) => s + Math.max(0, r.amount!), 0));
 const totalOut = computed(() => toImport.value.reduce((s, r) => s + Math.min(0, r.amount!), 0));
 
@@ -186,6 +191,8 @@ async function preview() {
     previewError.value = '';
     rows.value = toRows(body.value, firstLine.value, settings);
     dup.value = [];
+    maybe.value = {};
+    answers.value = {};
     newCategories.value = [];
     const ok = rows.value.filter((r) => !r.error);
     step.value = 'preview';
@@ -203,7 +210,9 @@ async function preview() {
         const json = await res.json();
         if (!res.ok) throw new Error(json.message ?? 'The server could not check this file.');
         let k = 0;
-        dup.value = rows.value.map((r) => (r.error ? false : json.duplicates[k++]));
+        const at: number[] = [];
+        dup.value = rows.value.map((r, i) => (r.error ? false : (at.push(i), json.duplicates[k++])));
+        maybe.value = Object.fromEntries(Object.entries(json.maybe ?? {}).map(([j, m]) => [at[Number(j)], m as { date: string; payee: string }]));
         newCategories.value = json.new_categories;
     } catch (e) {
         previewError.value = (e as Error).message;
@@ -483,6 +492,27 @@ function undo(id: number) {
                                 ><input v-model="includeDuplicates" type="checkbox" class="size-4" /> Import them anyway</label
                             >
                         </li>
+                        <li v-if="maybeList.length" class="grid gap-2 rounded-md bg-amber-50 p-3 text-amber-950 dark:bg-amber-950 dark:text-amber-100">
+                            <p>
+                                {{ maybeList.length === 1 ? 'This row' : `These ${maybeList.length} rows` }} may already be in the account under a different
+                                name. {{ maybeList.length === 1 ? "Is it" : "Is each one" }} the same payment?
+                            </p>
+                            <div v-for="m in maybeList" :key="m.i" class="grid gap-1.5 rounded border border-amber-200 bg-background/60 p-2 dark:border-amber-800">
+                                <div class="flex justify-between gap-2">
+                                    <span class="min-w-0"><span class="text-muted-foreground">In the file:</span> {{ shortDate(m.row.date!) }} · {{ m.row.payee }}</span
+                                    ><span class="whitespace-nowrap tabular-nums">{{ money(m.row.amount!) }}</span>
+                                </div>
+                                <div class="flex justify-between gap-2">
+                                    <span class="min-w-0"><span class="text-muted-foreground">Already there:</span> {{ shortDate(m.saved.date) }} · {{ m.saved.payee }}</span
+                                    ><span class="whitespace-nowrap tabular-nums">{{ money(m.row.amount!) }}</span>
+                                </div>
+                                <div class="flex flex-wrap gap-2">
+                                    <Button size="sm" :variant="answers[m.i] === true ? 'default' : 'outline'" @click="answers[m.i] = true">Same one, skip it</Button>
+                                    <Button size="sm" :variant="answers[m.i] === false ? 'default' : 'outline'" @click="answers[m.i] = false">Different, add it</Button>
+                                </div>
+                            </div>
+                            <p v-if="unanswered" class="text-sm">Answer {{ unanswered === 1 ? 'it' : 'each one' }} to import.</p>
+                        </li>
                         <li v-if="bad.length" class="rounded-md bg-red-50 p-3 text-red-900 dark:bg-red-950 dark:text-red-200">
                             {{ bad.length }} {{ bad.length === 1 ? 'row' : 'rows' }} can't be read and will be skipped (first one: line
                             {{ bad[0].line }}, {{ bad[0].error?.toLowerCase() }}). If many rows show this, go back and check the columns and date
@@ -539,7 +569,7 @@ function undo(id: number) {
                     <p v-if="rows.length > 300" class="text-xs text-muted-foreground">Showing the first 300 of {{ rows.length }} rows.</p>
                     <div class="flex gap-2">
                         <Button variant="outline" @click="step = 'columns'">Back</Button>
-                        <Button :disabled="checking || saving || !toImport.length" @click="commit">
+                        <Button :disabled="checking || saving || !toImport.length || unanswered > 0" @click="commit">
                             {{ saving ? 'Importing…' : `Import ${toImport.length} transactions` }}
                         </Button>
                     </div>

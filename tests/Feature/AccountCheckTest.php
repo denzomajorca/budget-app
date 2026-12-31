@@ -92,4 +92,34 @@ class AccountCheckTest extends TestCase
         $chk->transactions()->where('payee', 'MIAMI BEACH COMM PAYROLL')->delete();
         $this->get(route('accounts.check', $chk->id))->assertInertia(fn (Assert $p) => $p->where('files.1.trim', null));
     }
+
+    public function test_same_amount_with_different_wording_is_asked_about_not_guessed()
+    {
+        $this->actingAs(User::factory()->create());
+        $chk = Account::create(['name' => 'Checking', 'type' => 'checking']);
+        $row = fn ($d, $a, $p) => ['date' => $d, 'amount' => $a, 'payee' => $p, 'category' => null, 'memo' => null];
+        $this->post('/import', ['account_id' => $chk->id, 'file_name' => 'a.csv', 'rows' => [
+            $row('2026-12-14', -30000, 'ZELLE PAYMENT TO HORTENSIA DE LOS SANTOS JPM99D64LU0V'),
+            $row('2026-12-14', -30000, 'PREAUTHORIZED TRANSFER DEBIT 12/14'),
+        ]])->assertSessionHasNoErrors();
+
+        $file = [
+            $row('2026-12-14', -30000, 'Zelle payment to Hortensia de Los Santos JPM99d64lu0v'), // same as saved, reworded case
+            $row('2026-12-14', -30000, 'TRANSFER TO SAV XXXXX6566 12/14'),                       // may be the preauthorized one
+            $row('2026-12-15', -4500, 'Publix'),                                                  // new
+        ];
+        $this->postJson('/import/preview', ['account_id' => $chk->id, 'rows' => $file])
+            ->assertOk()
+            ->assertJsonPath('duplicates', [true, false, false])
+            ->assertJsonPath('maybe.1.payee', 'PREAUTHORIZED TRANSFER DEBIT 12/14')
+            ->assertJsonMissingPath('maybe.2');
+        $this->postJson('/import/match', ['files' => [['rows' => $file]]])
+            ->assertOk()->assertJsonPath("files.0.maybe.{$chk->id}.1.date", '2026-12-14');
+
+        // You answer "same one": only Publix is added.
+        $this->post('/import/batch', ['files' => [['account_id' => $chk->id, 'file_name' => 'b.csv', 'skip' => [1], 'rows' => $file]]])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(3, $chk->transactions()->count());
+        $this->assertSame(-64500, (int) $chk->transactions()->sum('amount'));
+    }
 }
