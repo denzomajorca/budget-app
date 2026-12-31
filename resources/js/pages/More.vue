@@ -5,7 +5,6 @@ import { DEFAULT_TEXT_SIZE, savedTextSize, saveTextSize, TEXT_SIZES } from '@/li
 import { Head, Link } from '@inertiajs/vue3';
 import {
     BarChart3,
-    CalendarClock,
     ChevronRight,
     FileText,
     Landmark,
@@ -51,7 +50,6 @@ const groups = computed<{ title: string; href: string; icon: LucideIcon; note?: 
     [
         { title: 'Accounts', href: '/accounts', icon: Landmark },
         { title: 'Spending', href: '/spending', icon: BarChart3 },
-        { title: 'Expense plan', href: '/plan', icon: CalendarClock },
         { title: 'Investments', href: '/investments', icon: LineChart },
         { title: 'Retirement', href: '/retirement', icon: Sunset },
         { title: 'Reports', href: '/reports', icon: FileText },

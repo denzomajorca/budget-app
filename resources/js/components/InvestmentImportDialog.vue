@@ -126,7 +126,7 @@ function save() {
             <div class="grid gap-4">
                 <div v-if="file" class="text-sm">
                     <p class="break-words font-medium">{{ file.name }}</p>
-                    <p v-if="err" class="text-red-600">{{ err }}</p>
+                    <p v-if="err" class="text-red-600 dark:text-red-400">{{ err }}</p>
                 </div>
                 <div v-else class="grid gap-2">
                     <Label for="inv-file">File</Label>
@@ -137,7 +137,7 @@ function save() {
                         class="text-sm file:mr-3 file:rounded-md file:border file:bg-background file:px-3 file:py-1.5 file:text-sm"
                         @change="pick"
                     />
-                    <p v-if="err" class="text-sm text-red-600">{{ err }}</p>
+                    <p v-if="err" class="text-sm text-red-600 dark:text-red-400">{{ err }}</p>
                 </div>
 
                 <template v-if="parsed">

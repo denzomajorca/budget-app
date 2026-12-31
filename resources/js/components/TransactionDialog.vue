@@ -159,7 +159,12 @@ function destroy() {
                 </div>
             </div>
             <DialogFooter class="gap-2 sm:justify-between">
-                <Button v-if="transaction && !confirmDelete" type="button" variant="ghost" class="text-red-600" @click="confirmDelete = true"
+                <Button
+                    v-if="transaction && !confirmDelete"
+                    type="button"
+                    variant="ghost"
+                    class="text-red-600 dark:text-red-400"
+                    @click="confirmDelete = true"
                     >Delete</Button
                 >
                 <span v-else />

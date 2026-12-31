@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import NativeSelect from '@/components/NativeSelect.vue';
+import PageBody from '@/components/PageBody.vue';
+import PageHeader from '@/components/PageHeader.vue';
+import Segmented from '@/components/Segmented.vue';
 import SpendingTabs from '@/components/SpendingTabs.vue';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -63,34 +66,22 @@ function change(a: number, b: number): { text: string; pct: string; cls: string 
 <template>
     <Head title="Spending" />
     <AppLayout :breadcrumbs="[{ title: 'Spending', href: '/spending' }]">
-        <div class="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4">
-            <div class="flex flex-wrap items-end justify-between gap-3">
-                <div>
-                    <h1 class="text-xl font-semibold">Spending by category</h1>
-                    <p class="text-sm text-muted-foreground">Compare a month, quarter or year. Tap any amount to see those transactions.</p>
-                </div>
-                <SpendingTabs current="compare" />
-            </div>
+        <PageBody>
+            <PageHeader title="Spending by category"> Compare a month, quarter or year. Tap any amount to see those transactions. </PageHeader>
+            <SpendingTabs current="compare" />
 
             <Card>
                 <CardContent class="flex flex-wrap items-center gap-3 p-4">
-                    <div class="inline-flex rounded-md border p-0.5" role="group" aria-label="Period length">
-                        <button
-                            v-for="[t, l] in [
-                                ['month', 'Month'],
-                                ['quarter', 'Quarter'],
-                                ['year', 'Year'],
-                            ]"
-                            :key="t"
-                            type="button"
-                            class="rounded px-3 py-1.5 text-sm"
-                            :class="type === t ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'"
-                            :aria-pressed="type === t"
-                            @click="setType(t)"
-                        >
-                            {{ l }}
-                        </button>
-                    </div>
+                    <Segmented
+                        label="Period length"
+                        :value="type"
+                        :options="[
+                            { value: 'month', label: 'Month' },
+                            { value: 'quarter', label: 'Quarter' },
+                            { value: 'year', label: 'Year' },
+                        ]"
+                        @pick="setType(String($event))"
+                    />
                     <NativeSelect
                         :model-value="period"
                         aria-label="Period"
@@ -155,19 +146,19 @@ function change(a: number, b: number): { text: string; pct: string; cls: string 
             </Card>
 
             <Card v-else class="overflow-hidden max-md:overflow-x-auto">
-                <table class="w-full text-sm">
-                    <thead class="bg-muted/50 text-left text-muted-foreground">
+                <table class="data-table">
+                    <thead>
                         <tr>
-                            <th class="px-4 py-2 font-medium">Category</th>
-                            <th class="px-3 py-2 text-right font-medium">{{ a.label }}</th>
-                            <th class="px-3 py-2 text-right font-medium">{{ b.label }}</th>
-                            <th class="hidden px-4 py-2 text-right font-medium sm:table-cell">Change</th>
+                            <th>Category</th>
+                            <th class="text-right">{{ a.label }}</th>
+                            <th class="text-right">{{ b.label }}</th>
+                            <th class="hidden text-right sm:table-cell">Change</th>
                         </tr>
                     </thead>
                     <tbody>
                         <template v-for="g in groups" :key="g.id">
                             <tr class="border-t bg-muted/20 font-medium">
-                                <td class="px-4 py-2.5">
+                                <td>
                                     <button
                                         v-if="g.rows.length"
                                         type="button"
@@ -181,15 +172,15 @@ function change(a: number, b: number): { text: string; pct: string; cls: string 
                                     </button>
                                     <span v-else class="pl-5">{{ g.name }}</span>
                                 </td>
-                                <td class="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">
+                                <td class="whitespace-nowrap text-right tabular-nums">
                                     <Link v-if="g.a" :href="tx(g.id, a)" class="underline-offset-4 hover:underline">{{ money(g.a) }}</Link
                                     ><span v-else class="text-muted-foreground">—</span>
                                 </td>
-                                <td class="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">
+                                <td class="whitespace-nowrap text-right tabular-nums">
                                     <Link v-if="g.b" :href="tx(g.id, b)" class="underline-offset-4 hover:underline">{{ money(g.b) }}</Link
                                     ><span v-else class="text-muted-foreground">—</span>
                                 </td>
-                                <td class="hidden whitespace-nowrap px-4 py-2.5 text-right tabular-nums sm:table-cell">
+                                <td class="hidden whitespace-nowrap text-right tabular-nums sm:table-cell">
                                     <template v-if="change(g.a, g.b)">
                                         <span :class="change(g.a, g.b)!.cls">{{ change(g.a, g.b)!.text }}</span>
                                         <span class="ml-1 text-xs text-muted-foreground">{{ change(g.a, g.b)!.pct }}</span>
@@ -199,18 +190,18 @@ function change(a: number, b: number): { text: string; pct: string; cls: string 
                             </tr>
                             <template v-if="!closed[g.id]">
                                 <tr v-for="r in g.rows" :key="r.category" class="border-t border-border/50">
-                                    <td class="py-2 pl-10 pr-4 text-muted-foreground" :class="r.category.startsWith('only-') ? 'italic' : ''">
+                                    <td class="pl-10 pr-4 text-muted-foreground" :class="r.category.startsWith('only-') ? 'italic' : ''">
                                         {{ r.name }}
                                     </td>
-                                    <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+                                    <td class="whitespace-nowrap text-right tabular-nums">
                                         <Link v-if="r.a" :href="tx(r.category, a)" class="underline-offset-4 hover:underline">{{ money(r.a) }}</Link
                                         ><span v-else class="text-muted-foreground">—</span>
                                     </td>
-                                    <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+                                    <td class="whitespace-nowrap text-right tabular-nums">
                                         <Link v-if="r.b" :href="tx(r.category, b)" class="underline-offset-4 hover:underline">{{ money(r.b) }}</Link
                                         ><span v-else class="text-muted-foreground">—</span>
                                     </td>
-                                    <td class="hidden whitespace-nowrap px-4 py-2 text-right tabular-nums sm:table-cell">
+                                    <td class="hidden whitespace-nowrap text-right tabular-nums sm:table-cell">
                                         <template v-if="change(r.a, r.b)">
                                             <span :class="change(r.a, r.b)!.cls">{{ change(r.a, r.b)!.text }}</span>
                                             <span class="ml-1 text-xs text-muted-foreground">{{ change(r.a, r.b)!.pct }}</span>
@@ -221,10 +212,10 @@ function change(a: number, b: number): { text: string; pct: string; cls: string 
                             </template>
                         </template>
                         <tr class="border-t-2 font-semibold">
-                            <td class="px-4 py-2.5">Total spending</td>
-                            <td class="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{{ money(totals.a) }}</td>
-                            <td class="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{{ b.hasData ? money(totals.b) : '—' }}</td>
-                            <td class="hidden whitespace-nowrap px-4 py-2.5 text-right tabular-nums sm:table-cell">
+                            <td>Total spending</td>
+                            <td class="whitespace-nowrap text-right tabular-nums">{{ money(totals.a) }}</td>
+                            <td class="whitespace-nowrap text-right tabular-nums">{{ b.hasData ? money(totals.b) : '—' }}</td>
+                            <td class="hidden whitespace-nowrap text-right tabular-nums sm:table-cell">
                                 <span v-if="change(totals.a, totals.b)" :class="change(totals.a, totals.b)!.cls">{{
                                     change(totals.a, totals.b)!.text
                                 }}</span>
@@ -236,6 +227,6 @@ function change(a: number, b: number): { text: string; pct: string; cls: string 
             <p class="text-sm text-muted-foreground">
                 Refunds count against spending. Income, transfers and uncategorized transactions are left out.
             </p>
-        </div>
+        </PageBody>
     </AppLayout>
 </template>

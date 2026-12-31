@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Money moved between your own accounts. Each side stays in its own account
  * (so balances are right) but is filed under a Transfer category, which keeps
- * it out of spending, income, budgets and the expense plan.
+ * it out of spending, income and budgets.
  */
 class Transfers
 {

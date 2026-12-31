@@ -112,7 +112,10 @@ const range = (it: Item) => {
 const already = (it: Item) => (it.accountId && it.counts ? (it.counts.exact[it.accountId] ?? 0) : 0);
 const maybe = (it: Item) => (it.accountId && it.counts?.maybe ? (it.counts.maybe[it.accountId] ?? {}) : {});
 const maybeList = (it: Item) => Object.entries(maybe(it)).map(([i, m]) => ({ i: Number(i), row: good(it)[Number(i)], saved: m }));
-const skips = (it: Item) => maybeList(it).filter((m) => it.answers[m.i] === true).map((m) => m.i);
+const skips = (it: Item) =>
+    maybeList(it)
+        .filter((m) => it.answers[m.i] === true)
+        .map((m) => m.i);
 const unanswered = (it: Item) => maybeList(it).filter((m) => it.answers[m.i] === undefined).length;
 const fresh = (it: Item) => (includeDuplicates.value ? good(it).length : Math.max(0, good(it).length - already(it))) - skips(it).length;
 
@@ -226,7 +229,12 @@ function looksLike(it: Item): { name: string; id: number; why: string } | null {
             if (!best || score > best.score) best = { name: a.name, id: a.id, score, why: `${exact} of its rows are already in ${a.name}` };
         } else if (familiar >= Math.max(3, n * 0.3) && familiar >= 2 * mine.familiar + 2) {
             if (!best || familiar > best.score)
-                best = { name: a.name, id: a.id, score: familiar, why: `${familiar} of its ${n} payees are ones ${a.name} pays, against ${mine.familiar} for the account picked` };
+                best = {
+                    name: a.name,
+                    id: a.id,
+                    score: familiar,
+                    why: `${familiar} of its ${n} payees are ones ${a.name} pays, against ${mine.familiar} for the account picked`,
+                };
         }
     }
     return best;
@@ -293,7 +301,7 @@ function commit() {
                                 <FileText class="size-4 shrink-0 text-muted-foreground" /><span class="truncate">{{ it.file.name }}</span>
                             </div>
                             <template v-if="problem(it)">
-                                <p class="text-sm text-red-600">{{ problem(it) }}.</p>
+                                <p class="text-sm text-red-600 dark:text-red-400">{{ problem(it) }}.</p>
                                 <Button v-if="!it.readError" variant="link" class="h-auto p-0 text-sm" @click="emit('single', it.file, it.accountId)"
                                     >Set up this file on its own</Button
                                 >
@@ -307,32 +315,59 @@ function commit() {
                                     <span class="font-medium">{{ fresh(it) }} new</span
                                     ><template v-if="already(it) && !includeDuplicates">, {{ already(it) }} already there and skipped</template>
                                 </p>
-                                <div v-if="looksLike(it)" class="mt-2 grid gap-2 rounded-md bg-red-50 p-3 text-sm text-red-950 dark:bg-red-950 dark:text-red-100">
+                                <div
+                                    v-if="looksLike(it)"
+                                    class="mt-2 grid gap-2 rounded-md bg-red-50 p-3 text-sm text-red-950 dark:bg-red-950 dark:text-red-100"
+                                >
                                     <p>
                                         <span class="font-medium">Is this the right account?</span> This file looks like it's from
-                                        <span class="font-medium">{{ looksLike(it)!.name }}</span>: {{ looksLike(it)!.why }}.
+                                        <span class="font-medium">{{ looksLike(it)!.name }}</span
+                                        >: {{ looksLike(it)!.why }}.
                                     </p>
                                     <div>
-                                        <Button size="sm" variant="outline" @click="choose(it, looksLike(it)!.id)">Use {{ looksLike(it)!.name }}</Button>
+                                        <Button size="sm" variant="outline" @click="choose(it, looksLike(it)!.id)"
+                                            >Use {{ looksLike(it)!.name }}</Button
+                                        >
                                     </div>
                                 </div>
-                                <div v-if="it.accountId && maybeList(it).length" class="mt-2 grid gap-2 rounded-md bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100">
+                                <div
+                                    v-if="it.accountId && maybeList(it).length"
+                                    class="mt-2 grid gap-2 rounded-md bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100"
+                                >
                                     <p>
-                                        {{ maybeList(it).length === 1 ? 'This row' : `These ${maybeList(it).length} rows` }} may already be in the account under
-                                        a different name. {{ maybeList.length === 1 ? "Is it" : "Is each one" }} the same payment?
+                                        {{ maybeList(it).length === 1 ? 'This row' : `These ${maybeList(it).length} rows` }} may already be in the
+                                        account under a different name. {{ maybeList.length === 1 ? 'Is it' : 'Is each one' }} the same payment?
                                     </p>
-                                    <div v-for="m in maybeList(it)" :key="m.i" class="grid gap-1.5 rounded border border-amber-200 bg-background/60 p-2 dark:border-amber-800">
+                                    <div
+                                        v-for="m in maybeList(it)"
+                                        :key="m.i"
+                                        class="grid gap-1.5 rounded border border-amber-200 bg-background/60 p-2 dark:border-amber-800"
+                                    >
                                         <div class="flex justify-between gap-2">
-                                            <span class="min-w-0"><span class="text-muted-foreground">In the file:</span> {{ shortDate(m.row.date!) }} · {{ m.row.payee }}</span
+                                            <span class="min-w-0"
+                                                ><span class="text-muted-foreground">In the file:</span> {{ shortDate(m.row.date!) }} ·
+                                                {{ m.row.payee }}</span
                                             ><span class="whitespace-nowrap tabular-nums">{{ money(m.row.amount!) }}</span>
                                         </div>
                                         <div class="flex justify-between gap-2">
-                                            <span class="min-w-0"><span class="text-muted-foreground">Already there:</span> {{ shortDate(m.saved.date) }} · {{ m.saved.payee }}</span
+                                            <span class="min-w-0"
+                                                ><span class="text-muted-foreground">Already there:</span> {{ shortDate(m.saved.date) }} ·
+                                                {{ m.saved.payee }}</span
                                             ><span class="whitespace-nowrap tabular-nums">{{ money(m.row.amount!) }}</span>
                                         </div>
                                         <div class="flex flex-wrap gap-2">
-                                            <Button size="sm" :variant="it.answers[m.i] === true ? 'default' : 'outline'" @click="it.answers[m.i] = true">Same one, skip it</Button>
-                                            <Button size="sm" :variant="it.answers[m.i] === false ? 'default' : 'outline'" @click="it.answers[m.i] = false">Different, add it</Button>
+                                            <Button
+                                                size="sm"
+                                                :variant="it.answers[m.i] === true ? 'default' : 'outline'"
+                                                @click="it.answers[m.i] = true"
+                                                >Same one, skip it</Button
+                                            >
+                                            <Button
+                                                size="sm"
+                                                :variant="it.answers[m.i] === false ? 'default' : 'outline'"
+                                                @click="it.answers[m.i] = false"
+                                                >Different, add it</Button
+                                            >
                                         </div>
                                     </div>
                                 </div>
@@ -370,7 +405,7 @@ function commit() {
                     >
                 </li>
             </ul>
-            <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
+            <p v-if="error" class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
             <div class="flex flex-wrap gap-2">
                 <Button variant="outline" @click="emit('cancel')">Back</Button>
                 <Button :disabled="saving || !chosen.length || waiting > 0" @click="commit">

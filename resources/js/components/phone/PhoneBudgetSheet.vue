@@ -8,7 +8,7 @@ import { computed } from 'vue';
 
 const props = defineProps<{
     line: { name: string; parent: string | null; budget: number | null; spent: number; average: number };
-    guess: { frequency: string; due_on: string | null; amount: number; source: 'plan' | 'history' } | null;
+    guess: { frequency: string; due_on: string | null; amount: number; source: 'history' } | null;
     frequencies: Record<string, string>;
     transactionsHref: string;
     saving: boolean;
@@ -51,8 +51,8 @@ function takeGuess() {
                     <Input v-model="form.due_on" class="h-12 rounded-xl" type="date" />
                 </label>
                 <button v-if="guess" type="button" class="rounded-xl bg-secondary p-3 text-left text-sm" @click="takeGuess">
-                    {{ guess.source === 'plan' ? 'Your Expense plan says' : 'Your past payments look like' }} {{ money(guess.amount) }},
-                    {{ (frequencies[guess.frequency] ?? '').toLowerCase() }}. <span class="font-semibold text-primary">Use this</span>
+                    Your past payments look like {{ money(guess.amount) }}, {{ (frequencies[guess.frequency] ?? '').toLowerCase() }}.
+                    <span class="font-semibold text-primary">Use this</span>
                 </button>
                 <p v-if="error" class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
                 <button

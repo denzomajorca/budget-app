@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import NativeSelect from '@/components/NativeSelect.vue';
+import PageBody from '@/components/PageBody.vue';
+import PageHeader from '@/components/PageHeader.vue';
 import TransactionDialog, { type CategoryOption, type Txn } from '@/components/TransactionDialog.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -241,11 +243,12 @@ const pageLinks = computed(() => props.transactions.links.map((l) => ({ ...l, la
 <template>
     <Head title="Transactions" />
     <AppLayout :breadcrumbs="[{ title: 'Transactions', href: '/transactions' }]">
-        <div class="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4">
-            <div class="flex flex-wrap items-center justify-between gap-3 max-md:hidden">
-                <h1 class="text-xl font-semibold">Transactions</h1>
-                <Button @click="add"><Plus class="size-4" />Add transaction</Button>
-            </div>
+        <PageBody>
+            <PageHeader title="Transactions" class="max-md:hidden">
+                <template #actions>
+                    <Button @click="add"><Plus class="size-4" />Add transaction</Button>
+                </template>
+            </PageHeader>
 
             <div class="flex gap-2 md:hidden">
                 <label class="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl bg-secondary px-3 text-muted-foreground">
@@ -333,7 +336,7 @@ const pageLinks = computed(() => props.transactions.links.map((l) => ({ ...l, la
                         <Button type="submit" size="sm" :disabled="ruleForm.processing">Remember</Button>
                         <Button type="button" size="sm" variant="ghost" @click="ruleOffer = null">No thanks</Button>
                     </form>
-                    <p v-if="ruleForm.errors.match" class="text-sm text-red-600">{{ ruleForm.errors.match }}</p>
+                    <p v-if="ruleForm.errors.match" class="text-sm text-red-600 dark:text-red-400">{{ ruleForm.errors.match }}</p>
                     <p class="text-xs text-muted-foreground">From "{{ ruleOffer.payee }}". Shorten it to match more, like just "publix".</p>
                 </CardContent>
             </Card>
@@ -501,10 +504,10 @@ const pageLinks = computed(() => props.transactions.links.map((l) => ({ ...l, la
                 </section>
                 <!-- Larger screens: a table -->
                 <Card class="hidden overflow-hidden md:block">
-                    <table class="w-full text-sm">
-                        <thead class="bg-muted/50 text-left text-muted-foreground">
+                    <table class="data-table">
+                        <thead>
                             <tr>
-                                <th class="w-10 py-2 pl-4">
+                                <th class="w-10 pl-4">
                                     <input
                                         type="checkbox"
                                         :checked="allTicked"
@@ -516,7 +519,6 @@ const pageLinks = computed(() => props.transactions.links.map((l) => ({ ...l, la
                                 <th
                                     v-for="c in columns"
                                     :key="c.key"
-                                    class="px-4 py-2 font-medium"
                                     :class="c.right ? 'text-right' : ''"
                                     :aria-sort="sortKey === c.key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'"
                                 >
@@ -535,7 +537,7 @@ const pageLinks = computed(() => props.transactions.links.map((l) => ({ ...l, la
                                 </th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y">
+                        <tbody>
                             <tr
                                 v-for="t in transactions.data"
                                 :key="t.id"
@@ -545,7 +547,7 @@ const pageLinks = computed(() => props.transactions.links.map((l) => ({ ...l, la
                                 @click="edit(t)"
                                 @keydown.enter="edit(t)"
                             >
-                                <td class="py-2.5 pl-4" @click.stop>
+                                <td class="pl-4" @click.stop>
                                     <input
                                         v-model="selected"
                                         type="checkbox"
@@ -554,8 +556,8 @@ const pageLinks = computed(() => props.transactions.links.map((l) => ({ ...l, la
                                         :aria-label="'Tick ' + t.payee"
                                     />
                                 </td>
-                                <td class="whitespace-nowrap px-4 py-2.5">{{ shortDate(t.date) }}</td>
-                                <td class="px-4 py-2.5">
+                                <td class="whitespace-nowrap">{{ shortDate(t.date) }}</td>
+                                <td>
                                     <div class="font-medium">
                                         {{ t.payee }}
                                         <span
@@ -572,25 +574,24 @@ const pageLinks = computed(() => props.transactions.links.map((l) => ({ ...l, la
                                                 {{ money(t.match.amount)
                                                 }}<template v-if="t.match.category"> ({{ t.match.category }})</template></span
                                             >
-                                            <Button size="sm" class="h-7 px-2 text-xs" :disabled="busy" @click="pairWith(t)">Pair</Button>
+                                            <Button size="sm" :disabled="busy" @click="pairWith(t)">Pair</Button>
                                         </template>
                                         <span v-else class="text-muted-foreground">No same amount in your other accounts within 10 days.</span>
                                         <Button
                                             v-if="!t.transfer_outside"
                                             size="sm"
                                             variant="outline"
-                                            class="h-7 px-2 text-xs"
                                             :disabled="busy"
                                             @click="bulk({ ids: [t.id], action: 'outside' })"
                                             >Outside the app</Button
                                         >
                                     </div>
                                 </td>
-                                <td class="px-4 py-2" @click.stop>
+                                <td @click.stop>
                                     <div v-if="t.transfer" class="text-muted-foreground" @click="edit(t)">{{ categoryText(t) }}</div>
                                     <NativeSelect
                                         v-else
-                                        class="h-8 border-transparent bg-transparent px-2 py-0 hover:border-input"
+                                        class="h-8 border-transparent bg-transparent px-2 py-0 hover:border-input md:h-8"
                                         :class="t.category_id ? '' : 'text-muted-foreground'"
                                         :model-value="t.category_id ? String(t.category_id) : ''"
                                         :aria-label="'Category for ' + t.payee"
@@ -604,9 +605,9 @@ const pageLinks = computed(() => props.transactions.links.map((l) => ({ ...l, la
                                         </optgroup>
                                     </NativeSelect>
                                 </td>
-                                <td class="px-4 py-2.5 text-muted-foreground">{{ t.account }}</td>
+                                <td class="text-muted-foreground">{{ t.account }}</td>
                                 <td
-                                    class="whitespace-nowrap px-4 py-2.5 text-right font-medium tabular-nums"
+                                    class="whitespace-nowrap text-right font-medium tabular-nums"
                                     :class="t.amount > 0 ? 'text-emerald-700 dark:text-emerald-400' : ''"
                                 >
                                     {{ money(t.amount) }}
@@ -641,12 +642,12 @@ const pageLinks = computed(() => props.transactions.links.map((l) => ({ ...l, la
                             <div class="min-w-0 flex-1">
                                 Payee contains <span class="font-medium">"{{ r.match }}"</span> → {{ r.category }}
                             </div>
-                            <Button size="sm" variant="ghost" class="text-red-600" @click="deleteRule(r.id)">Remove</Button>
+                            <Button size="sm" variant="ghost" class="text-red-600 dark:text-red-400" @click="deleteRule(r.id)">Remove</Button>
                         </li>
                     </ul>
                 </Card>
             </div>
-        </div>
+        </PageBody>
 
         <TransactionDialog
             v-model:open="dialogOpen"

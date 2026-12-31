@@ -9,7 +9,6 @@ use App\Http\Controllers\InvestmentController;
 use App\Http\Controllers\MonthlyController;
 use App\Http\Controllers\PayeeRuleController;
 use App\Http\Controllers\PhoneController;
-use App\Http\Controllers\PlanController;
 use App\Http\Controllers\ReportsController;
 use App\Http\Controllers\RetirementController;
 use App\Http\Controllers\SetupController;
@@ -44,10 +43,8 @@ Route::middleware('auth')->group(function () {
     Route::put('budgets', [BudgetController::class, 'update'])->name('budgets.update');
     Route::post('budgets/fill', [BudgetController::class, 'fillFromAverages'])->name('budgets.fill');
     Route::post('budgets/layout', [BudgetController::class, 'layout'])->name('budgets.layout');
-    Route::get('plan', [PlanController::class, 'index'])->name('plan.index');
-    Route::post('plan', [PlanController::class, 'store'])->name('plan.store');
-    Route::put('plan/{item}', [PlanController::class, 'update'])->name('plan.update');
-    Route::delete('plan/{item}', [PlanController::class, 'destroy'])->name('plan.destroy');
+    // The Expense plan page is gone; what was saved stays in plan_items. Old bookmarks go to Budgets.
+    Route::redirect('plan', '/budgets');
     Route::redirect('reports', '/reports/cash-flow')->name('reports');
     Route::get('reports/cash-flow', [ReportsController::class, 'cashFlow'])->name('reports.cashflow');
     Route::get('reports/net-worth', [ReportsController::class, 'netWorth'])->name('reports.networth');

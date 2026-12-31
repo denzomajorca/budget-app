@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import MonthBars from '@/components/MonthBars.vue';
+import PageBody from '@/components/PageBody.vue';
+import PageHeader from '@/components/PageHeader.vue';
 import ReportsTabs from '@/components/ReportsTabs.vue';
-import SpanPicker from '@/components/SpanPicker.vue';
+import Segmented from '@/components/Segmented.vue';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { dollars, percent, signedDollars } from '@/lib/format';
@@ -42,7 +44,8 @@ const props = defineProps<{
 
 const pick = (y: number | string) => router.get(route('reports.year'), { year: y }, { preserveScroll: true });
 const change = (a: number, b: number | null | undefined) => (b ? (a - b) / Math.abs(b) : null);
-const tone = (v: number | null, good = 1) => (v === null || v === 0 ? '' : v * good > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600');
+const tone = (v: number | null, good = 1) =>
+    v === null || v === 0 ? '' : v * good > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400';
 const shown = computed(() => props.months.filter((m) => !m.future));
 const biggest = computed(() => props.categories[0]?.total ?? 1);
 const vsLabel = computed(() => (props.partial ? `same months of ${props.year - 1}` : String(props.year - 1)));
@@ -87,15 +90,24 @@ const notes = computed(() => {
 <template>
     <Head :title="`${year} in review`" />
     <AppLayout :breadcrumbs="[{ title: 'Reports', href: '/reports' }]">
-        <div class="mx-auto flex w-full min-w-0 max-w-4xl flex-1 flex-col gap-5 p-4 print:max-w-none print:p-0">
-            <h1 class="text-xl font-semibold print:hidden">Reports</h1>
-            <ReportsTabs current="year" />
+        <PageBody>
+            <PageHeader title="Reports">
+                {{ year }} in review, {{ shortDate(from) }} to {{ shortDate(to) }}<template v-if="partial"> (the year so far)</template>.<template
+                    v-if="!previous"
+                >
+                    Your records don’t reach back far enough to compare with {{ year - 1 }}.</template
+                >
+            </PageHeader>
             <div class="flex flex-wrap items-center justify-between gap-2 print:hidden">
-                <SpanPicker label="Year" :value="year" :options="years.map((y) => ({ value: y, label: String(y) }))" @pick="pick" />
-                <Button variant="outline" @click="print"><Printer class="size-4" /> Print or save as PDF</Button>
+                <ReportsTabs current="year" />
+                <div class="flex flex-wrap items-center gap-2">
+                    <Segmented label="Year" :value="year" :options="years.map((y) => ({ value: y, label: String(y) }))" @pick="pick" />
+                    <Button variant="outline" @click="print"><Printer class="size-4" /> Print or save as PDF</Button>
+                </div>
             </div>
 
-            <header>
+            <!-- The printed page has no menu or page header, so it carries its own title -->
+            <header class="hidden print:block">
                 <h2 class="text-2xl font-semibold">{{ year }} in review</h2>
                 <p class="text-sm text-muted-foreground">
                     {{ shortDate(from) }} to {{ shortDate(to) }}<template v-if="partial"> (the year so far)</template
@@ -103,7 +115,7 @@ const notes = computed(() => {
                 </p>
             </header>
 
-            <section class="grid grid-cols-2 gap-3 md:grid-cols-4 print:grid-cols-4">
+            <section class="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4 print:grid-cols-4 print:gap-3">
                 <div
                     v-for="s in [
                         { k: 'Income', v: dollars(current.income), d: change(current.income, previous?.income), good: 1 },
@@ -112,23 +124,30 @@ const notes = computed(() => {
                         { k: 'Savings rate', v: percent(current.rate), d: null, good: 1 },
                     ]"
                     :key="s.k"
-                    class="break-inside-avoid rounded-lg border p-3"
+                    class="break-inside-avoid rounded-lg border bg-card p-3 md:p-6 md:shadow-sm print:p-3 print:shadow-none"
                 >
-                    <div class="text-xs text-muted-foreground">{{ s.k }}</div>
-                    <div class="text-xl font-semibold tabular-nums">{{ s.v }}</div>
-                    <div v-if="s.d !== null" class="text-xs" :class="tone(s.d, s.good)">{{ percent(s.d, true) }} vs {{ vsLabel }}</div>
+                    <div class="text-xs text-muted-foreground md:text-sm print:text-xs">{{ s.k }}</div>
+                    <div class="text-xl font-semibold tabular-nums md:mt-1.5 md:text-2xl md:leading-none md:tracking-tight print:mt-0 print:text-xl">
+                        {{ s.v }}
+                    </div>
+                    <div v-if="s.d !== null" class="text-xs md:mt-2 md:text-sm print:mt-0 print:text-xs" :class="tone(s.d, s.good)">
+                        {{ percent(s.d, true) }} vs {{ vsLabel }}
+                    </div>
                 </div>
             </section>
 
-            <section v-if="notes.length" class="break-inside-avoid rounded-lg border bg-muted/30 p-4">
-                <h3 class="mb-2 font-medium">The short version</h3>
+            <section
+                v-if="notes.length"
+                class="break-inside-avoid rounded-lg border bg-muted/30 p-4 md:bg-card md:p-6 md:shadow-sm print:bg-muted/30 print:p-4 print:shadow-none"
+            >
+                <h3 class="mb-2 font-medium md:mb-4 md:font-semibold md:leading-none md:tracking-tight print:mb-2">The short version</h3>
                 <ul class="list-disc space-y-1 pl-5 text-sm">
                     <li v-for="n in notes" :key="n">{{ n }}</li>
                 </ul>
             </section>
 
-            <section class="break-inside-avoid">
-                <h3 class="mb-2 font-medium">Month by month</h3>
+            <section class="break-inside-avoid md:rounded-lg md:border md:bg-card md:p-6 md:shadow-sm print:border-0 print:p-0 print:shadow-none">
+                <h3 class="mb-2 font-medium md:mb-4 md:font-semibold md:leading-none md:tracking-tight print:mb-2">Month by month</h3>
                 <MonthBars
                     aria-label="Income and spending by month"
                     :labels="shown.map((m) => m.label)"
@@ -139,9 +158,9 @@ const notes = computed(() => {
                 />
             </section>
 
-            <div class="grid grid-cols-1 gap-5 md:grid-cols-2 print:grid-cols-2 [&>*]:min-w-0">
-                <section class="break-inside-avoid">
-                    <h3 class="mb-2 font-medium">Where the money went</h3>
+            <div class="grid grid-cols-1 gap-5 md:grid-cols-2 md:gap-4 print:grid-cols-2 print:gap-5 [&>*]:min-w-0">
+                <section class="break-inside-avoid md:rounded-lg md:border md:bg-card md:p-6 md:shadow-sm print:border-0 print:p-0 print:shadow-none">
+                    <h3 class="mb-2 font-medium md:mb-4 md:font-semibold md:leading-none md:tracking-tight print:mb-2">Where the money went</h3>
                     <ul class="grid grid-cols-1 gap-2 text-sm">
                         <li v-for="c in categories" :key="c.name">
                             <div class="flex justify-between gap-3">
@@ -159,8 +178,8 @@ const notes = computed(() => {
                         </li>
                     </ul>
                 </section>
-                <section class="break-inside-avoid">
-                    <h3 class="mb-2 font-medium">Top payees</h3>
+                <section class="break-inside-avoid md:rounded-lg md:border md:bg-card md:p-6 md:shadow-sm print:border-0 print:p-0 print:shadow-none">
+                    <h3 class="mb-2 font-medium md:mb-4 md:font-semibold md:leading-none md:tracking-tight print:mb-2">Top payees</h3>
                     <ol class="grid grid-cols-1 gap-1 text-sm">
                         <li v-for="(p, i) in payees" :key="p.payee" class="flex justify-between gap-3">
                             <span class="min-w-0 truncate"
@@ -173,11 +192,13 @@ const notes = computed(() => {
                 </section>
             </div>
 
-            <div class="grid grid-cols-1 gap-5 md:grid-cols-2 print:grid-cols-2 [&>*]:min-w-0">
-                <section class="break-inside-avoid rounded-lg border p-4">
-                    <h3 class="mb-2 font-medium">Net worth</h3>
+            <div class="grid grid-cols-1 gap-5 md:grid-cols-2 md:gap-4 print:grid-cols-2 print:gap-5 [&>*]:min-w-0">
+                <section class="break-inside-avoid rounded-lg border p-4 md:bg-card md:p-6 md:shadow-sm print:p-4 print:shadow-none">
+                    <h3 class="mb-2 font-medium md:mb-4 md:font-semibold md:leading-none md:tracking-tight print:mb-2">Net worth</h3>
                     <div class="flex items-baseline justify-between gap-3">
-                        <span class="text-xl font-semibold tabular-nums">{{ dollars(worth.end.net) }}</span>
+                        <span class="text-xl font-semibold tabular-nums md:text-2xl md:leading-none md:tracking-tight print:text-xl">{{
+                            dollars(worth.end.net)
+                        }}</span>
                         <span class="text-sm tabular-nums" :class="tone(worth.end.net - worth.start.net)"
                             >{{ signedDollars(worth.end.net - worth.start.net) }} this year</span
                         >
@@ -193,10 +214,15 @@ const notes = computed(() => {
                         <dd class="text-right tabular-nums">{{ emergency.months === null ? '—' : `${emergency.months.toFixed(1)} months` }}</dd>
                     </dl>
                 </section>
-                <section v-if="investments" class="break-inside-avoid rounded-lg border p-4">
-                    <h3 class="mb-2 font-medium">Investments</h3>
+                <section
+                    v-if="investments"
+                    class="break-inside-avoid rounded-lg border p-4 md:bg-card md:p-6 md:shadow-sm print:p-4 print:shadow-none"
+                >
+                    <h3 class="mb-2 font-medium md:mb-4 md:font-semibold md:leading-none md:tracking-tight print:mb-2">Investments</h3>
                     <div class="flex items-baseline justify-between gap-3">
-                        <span class="text-xl font-semibold tabular-nums">{{ dollars(investments.value) }}</span>
+                        <span class="text-xl font-semibold tabular-nums md:text-2xl md:leading-none md:tracking-tight print:text-xl">{{
+                            dollars(investments.value)
+                        }}</span>
                         <span v-if="investments.return !== null" class="text-sm tabular-nums" :class="tone(investments.return)"
                             >{{ percent(investments.return, true) }} return</span
                         >
@@ -218,8 +244,8 @@ const notes = computed(() => {
                 </section>
             </div>
 
-            <section v-if="budget" class="break-inside-avoid rounded-lg border p-4">
-                <h3 class="mb-2 font-medium">Budget</h3>
+            <section v-if="budget" class="break-inside-avoid rounded-lg border p-4 md:bg-card md:p-6 md:shadow-sm print:p-4 print:shadow-none">
+                <h3 class="mb-2 font-medium md:mb-4 md:font-semibold md:leading-none md:tracking-tight print:mb-2">Budget</h3>
                 <p class="text-sm">
                     Budgeted {{ dollars(budget.budgeted) }} and spent {{ dollars(budget.spent) }} on those lines:
                     <b :class="tone(budget.budgeted - budget.spent)">{{
@@ -234,7 +260,7 @@ const notes = computed(() => {
                         <div class="mb-1 text-xs text-muted-foreground">Most over budget</div>
                         <div v-for="o in budget.over" :key="o.name" class="flex justify-between gap-3">
                             <span class="min-w-0 truncate">{{ o.name }}</span
-                            ><span class="shrink-0 tabular-nums text-red-600">+{{ dollars(o.amount) }}</span>
+                            ><span class="shrink-0 tabular-nums text-red-600 dark:text-red-400">+{{ dollars(o.amount) }}</span>
                         </div>
                     </div>
                     <div v-if="budget.under.length">
@@ -246,6 +272,6 @@ const notes = computed(() => {
                     </div>
                 </div>
             </section>
-        </div>
+        </PageBody>
     </AppLayout>
 </template>
