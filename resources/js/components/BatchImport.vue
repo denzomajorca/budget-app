@@ -386,7 +386,7 @@ function commit() {
             <p v-if="waiting" class="text-sm text-amber-700 dark:text-amber-400">
                 Answer the {{ waiting }} possible {{ waiting === 1 ? 'repeat' : 'repeats' }} above to import.
             </p>
-            <p class="text-xs text-muted-foreground">Each file can be undone on its own afterwards, under Recent imports.</p>
+            <p class="text-xs text-muted-foreground">You can undo each file afterwards.</p>
         </CardContent>
     </Card>
 </template>

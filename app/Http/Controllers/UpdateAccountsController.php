@@ -68,24 +68,29 @@ class UpdateAccountsController extends Controller
         $last = Import::with('account:id,name')->whereIn('id', Import::selectRaw('max(id)')->groupBy('account_id'))->get()->keyBy('account_id');
         $lastInvest = InvestmentImport::with('account:id,name')->whereIn('id', InvestmentImport::selectRaw('max(id)')->groupBy('investment_account_id'))
             ->get()->keyBy('investment_account_id');
+        // Undo takes out the last file that added something, even if one with nothing new came after it.
+        $undo = Import::with('account:id,name')->whereIn('id', Import::selectRaw('max(id)')->where('rows_imported', '>', 0)->groupBy('account_id'))->get()->keyBy('account_id');
+        $undoInvest = InvestmentImport::with('account:id,name')->whereIn('id', InvestmentImport::selectRaw('max(id)')->where('added', '>', 0)->groupBy('investment_account_id'))
+            ->get()->keyBy('investment_account_id');
         $upTo = Transaction::selectRaw('account_id, max(date) as d')->groupBy('account_id')->toBase()->pluck('d', 'account_id');
         $activity = InvestmentActivity::selectRaw('investment_account_id, max(date) as d')->groupBy('investment_account_id')->toBase()->pluck('d', 'investment_account_id');
         $balances = InvestmentBalance::selectRaw('investment_account_id, max(date) as d')->groupBy('investment_account_id')->toBase()->pluck('d', 'investment_account_id');
 
-        $entry = fn ($a, bool $invest, $file, ?string $to) => [
+        $entry = fn ($a, bool $invest, $file, $undo, ?string $to) => [
             'id' => $a->id,
             'investment' => $invest,
             'name' => $a->name,
             'text' => $a->name.' '.$a->institution,
             'file' => $file,
+            'undo' => $undo,
             'at' => $file?->getRawOriginal('created_at'),
             'records_to' => $to ? substr($to, 0, 10) : null,
         ];
 
         return Account::where('is_archived', false)->where('type', '!=', 'cash')->orderBy('name')->get(['id', 'name', 'institution'])->toBase()
-            ->map(fn (Account $a) => $entry($a, false, $last[$a->id] ?? null, $upTo[$a->id] ?? null))
+            ->map(fn (Account $a) => $entry($a, false, $last[$a->id] ?? null, $undo[$a->id] ?? null, $upTo[$a->id] ?? null))
             ->concat(InvestmentAccount::orderBy('name')->get(['id', 'name', 'institution'])
-                ->map(fn (InvestmentAccount $a) => $entry($a, true, $lastInvest[$a->id] ?? null, max($activity[$a->id] ?? null, $balances[$a->id] ?? null))));
+                ->map(fn (InvestmentAccount $a) => $entry($a, true, $lastInvest[$a->id] ?? null, $undoInvest[$a->id] ?? null, max($activity[$a->id] ?? null, $balances[$a->id] ?? null))));
     }
 
     /** One line of the checklist. Bank files are expected weekly, investment files monthly. */
@@ -98,6 +103,7 @@ class UpdateAccountsController extends Controller
             'current' => $a['file'] !== null && $a['file']->created_at->gte(now()->subDays($a['investment'] ? self::INVESTMENT_DAYS : self::BANK_DAYS)),
             'records_to' => $a['records_to'],
             'last' => $a['file'] ? self::file($a['file']) : null,
+            'undo' => $a['undo'] ? self::file($a['undo']) : null,
         ];
     }
 

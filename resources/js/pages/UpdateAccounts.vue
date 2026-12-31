@@ -67,6 +67,8 @@ interface AccountRow {
     current: boolean;
     records_to: string | null;
     last: RecentImport | null;
+    /** The file that Undo takes out: the last one that added something. */
+    undo: RecentImport | null;
 }
 
 const props = defineProps<{
@@ -560,22 +562,22 @@ const rowsWord = (i: RecentImport) => (i.investment ? 'row' : 'transaction') + (
                                     <td class="whitespace-nowrap px-3 py-2 xl:px-4">{{ a.records_to ? shortDate(a.records_to) : '' }}</td>
                                     <td class="px-3 py-2 text-right xl:px-4">
                                         <Button
-                                            v-if="a.last?.rows && undoId !== keyOf('a', a.last)"
+                                            v-if="a.undo && undoId !== keyOf('a', a.undo)"
                                             size="sm"
                                             variant="ghost"
-                                            @click="undoId = keyOf('a', a.last)"
+                                            @click="undoId = keyOf('a', a.undo)"
                                             ><Undo2 class="size-4" />Undo last file</Button
                                         >
                                     </td>
                                 </tr>
-                                <tr v-if="a.last && undoId === keyOf('a', a.last)">
+                                <tr v-if="a.undo && undoId === keyOf('a', a.undo)">
                                     <td colspan="6" class="px-4 pb-3">
                                         <div class="flex flex-wrap items-center justify-end gap-2 text-sm">
                                             <span
-                                                >Remove the {{ a.last.rows }} {{ rowsWord(a.last) }} that {{ a.last.file_name }} added to
+                                                >Remove the {{ a.undo.rows }} {{ rowsWord(a.undo) }} that {{ a.undo.file_name }} added to
                                                 {{ a.name }}?</span
                                             >
-                                            <Button size="sm" variant="destructive" @click="undo(a.last)">Yes, undo</Button>
+                                            <Button size="sm" variant="destructive" @click="undo(a.undo)">Yes, undo</Button>
                                             <Button size="sm" variant="outline" @click="undoId = null">Keep</Button>
                                         </div>
                                     </td>
@@ -855,8 +857,8 @@ const rowsWord = (i: RecentImport) => (i.investment ? 'row' : 'transaction') + (
                 </CardContent>
             </Card>
 
-            <!-- History -->
-            <section v-if="imports.length && step === 'file'">
+            <!-- Phone, and small windows: files to undo. The checklist has its own Undo. -->
+            <section v-if="imports.length && step === 'file'" :class="allRows.length && 'lg:hidden'">
                 <h2 class="text-lg font-bold">Recent imports</h2>
                 <p class="mb-3 mt-1 text-muted-foreground">Undo takes out everything that file added.</p>
                 <ul class="divide-y overflow-hidden rounded-2xl bg-card md:border">

@@ -240,6 +240,8 @@ class ImportController extends Controller
             if ($latest && $import->settings_before !== null) {
                 Account::whereKey($import->account_id)->update(['import_settings' => json_encode($import->settings_before)]);
             }
+            // A later file with nothing new said the account was complete; without this file it no longer is.
+            Import::where('account_id', $import->account_id)->where('id', '>', $import->id)->where('rows_imported', 0)->whereNull('first_date')->delete();
             $import->delete();
         });
 

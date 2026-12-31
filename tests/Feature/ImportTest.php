@@ -156,6 +156,13 @@ class ImportTest extends TestCase
         $page = $this->get('/update')->viewData('page')['props'];
         $this->assertSame(['a.csv'], array_column($page['imports'], 'file_name'), 'files with nothing to undo are left out');
         $this->get('/accounts/'.$this->card->id.'/check')->assertOk();
+
+        // Undo reaches past the check to the file that added the rows, and the account needs a file again.
+        $this->assertSame('a.csv', $row()['undo']['file_name']);
+        $this->delete('/import/'.$row()['undo']['id']);
+        $this->assertSame(0, Transaction::count());
+        $this->assertNull($row()['last']);
+        $this->assertFalse($row()['current']);
     }
 
     public function test_recent_imports_list_bank_and_investment_files_together_newest_first()
