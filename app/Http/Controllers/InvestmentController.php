@@ -368,6 +368,7 @@ class InvestmentController extends Controller
 
     public function destroyImport(InvestmentImport $import): RedirectResponse
     {
+        InvestmentImport::where('investment_account_id', $import->investment_account_id)->where('id', '>', $import->id)->where('added', 0)->delete();
         $import->delete();
         self::reconcileStatementTotals($import->investment_account_id);
 

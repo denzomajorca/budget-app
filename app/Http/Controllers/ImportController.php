@@ -16,8 +16,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Inertia\Inertia;
-use Inertia\Response;
 
 /**
  * Bank files are read in the browser (CSV, XLS, XLSX). The browser sends
@@ -29,21 +27,6 @@ class ImportController extends Controller
     public const MAX_ROWS = 10000;
 
     public const MAX_FILES = 20;
-
-    public function index(Request $request): Response
-    {
-        $done = $request->integer('done') ? Import::with('account')->find($request->integer('done')) : null;
-        $batchIds = array_slice(array_filter(array_map('intval', explode(',', (string) $request->query('batch', '')))), 0, self::MAX_FILES);
-        $batch = $batchIds ? Import::with('account:id,name')->whereIn('id', $batchIds)->orderBy('id')->get()->map(fn (Import $i) => self::presentImport($i)) : [];
-
-        return Inertia::render('Import/Index', [
-            'accounts' => Account::withBalance()->where('is_archived', false)->orderBy('name')->get()
-                ->map(fn (Account $a) => AccountController::present($a) + ['import_settings' => $a->import_settings]),
-            'imports' => Import::with('account:id,name')->latest('id')->limit(10)->get()->map(fn (Import $i) => self::presentImport($i)),
-            'batch' => $batch,
-            'done' => $done ? self::presentImport($done) + ['account' => AccountController::present(Account::withBalance()->find($done->account_id))] : null,
-        ]);
-    }
 
     /** Marks rows already in the account and lists categories that would be created. */
     public function preview(Request $request): JsonResponse
@@ -121,7 +104,7 @@ class ImportController extends Controller
     public function batch(Request $request): RedirectResponse
     {
         $data = $this->validateFiles($request, true);
-        $ids = [];
+        $ids = $added = $nothingNew = [];
         foreach ($data['files'] as $f) {
             $account = Account::findOrFail($f['account_id']);
             $rows = array_values($f['rows']);
@@ -139,16 +122,23 @@ class ImportController extends Controller
             $rows = array_values(array_filter($rows, fn ($r, $i) => ! isset($drop[$i]), ARRAY_FILTER_USE_BOTH));
             $skipped += $before - count($rows);
             if (! $rows) {
+                $nothingNew[$account->id] = [$account, $f['file_name'], $skipped];
+
                 continue;
             }
             $ids[] = $this->importInto($account, $f['file_name'], $rows, $skipped, $f['settings'] ?? null)->id;
+            $added[$account->id] = true;
+        }
+        // A file with nothing new still shows the account was checked, so it counts as up to date.
+        foreach (array_diff_key($nothingNew, $added) as [$account, $name, $skipped]) {
+            $this->importInto($account, $name, [], $skipped, null);
         }
         Transfers::pair();
 
         $count = $ids ? Import::whereIn('id', $ids)->sum('rows_imported') : 0;
 
-        return redirect()->route('imports.index', $ids ? ['batch' => implode(',', $ids)] : [])
-            ->with('status', $ids ? $count.' transactions imported from '.count($ids).' '.(count($ids) === 1 ? 'file' : 'files').'.' : 'Nothing new to import: every row was already there.');
+        return redirect()->route('update', $ids ? ['batch' => implode(',', $ids)] : [])
+            ->with('status', $ids ? $count.' transactions imported from '.count($ids).' '.(count($ids) === 1 ? 'file' : 'files').'.' : 'Nothing new to add: every row was already there. Marked as checked today.');
     }
 
     public function store(Request $request): RedirectResponse
@@ -159,7 +149,7 @@ class ImportController extends Controller
         $import = $this->importInto($account, $data['file_name'], $data['rows'], (int) ($data['skipped'] ?? 0), $data['settings'] ?? null);
         Transfers::pair();
 
-        return redirect()->route('imports.index', ['done' => $import->id])
+        return redirect()->route('update', ['done' => $import->id])
             ->with('status', $import->rows_imported.' transactions imported.');
     }
 
@@ -246,14 +236,16 @@ class ImportController extends Controller
             Transaction::whereIn('transfer_id', $import->transactions()->select('id'))->update(['transfer_id' => null]);
             $import->transactions()->update(['transfer_id' => null]);
             $import->transactions()->delete();
-            $latest = Import::where('account_id', $import->account_id)->max('id') === $import->id;
+            $latest = Import::where('account_id', $import->account_id)->whereNotNull('first_date')->max('id') === $import->id;
             if ($latest && $import->settings_before !== null) {
                 Account::whereKey($import->account_id)->update(['import_settings' => json_encode($import->settings_before)]);
             }
+            // A later file with nothing new said the account was complete; without this file it no longer is.
+            Import::where('account_id', $import->account_id)->where('id', '>', $import->id)->where('rows_imported', 0)->whereNull('first_date')->delete();
             $import->delete();
         });
 
-        return redirect()->route('imports.index')->with('status', 'Import undone.');
+        return redirect()->route('update')->with('status', 'Import undone.');
     }
 
     public static function presentImport(Import $i): array

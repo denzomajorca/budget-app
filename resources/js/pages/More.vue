@@ -8,7 +8,6 @@ import {
     CalendarClock,
     ChevronRight,
     FileText,
-    FileUp,
     Landmark,
     LineChart,
     ListChecks,
@@ -58,7 +57,6 @@ const groups = computed<{ title: string; href: string; icon: LucideIcon; note?: 
         { title: 'Reports', href: '/reports', icon: FileText },
     ],
     [
-        { title: 'Import bank files', href: '/import', icon: FileUp },
         { title: 'Categories', href: '/categories', icon: Tags },
         { title: 'Settings', href: '/settings/profile', icon: Settings },
     ],

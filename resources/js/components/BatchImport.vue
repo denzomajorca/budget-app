@@ -20,7 +20,7 @@ import { FileText } from 'lucide-vue-next';
 import { computed, onMounted, reactive, ref } from 'vue';
 
 const props = defineProps<{ accounts: MatchAccount[]; files: File[] }>();
-const emit = defineEmits<{ single: [file: File, accountId: number | null]; cancel: [] }>();
+const emit = defineEmits<{ single: [file: File, accountId: number | null]; cancel: []; saved: [] }>();
 
 interface Item {
     file: File;
@@ -89,7 +89,8 @@ function apply(it: Item, accountId: number | null) {
     it.settings = settings;
     it.usedSaved = saved;
     it.rows = toRows(it.body, it.firstLine, settings);
-    it.include = accountId !== null && !problem(it) && fresh(it) > 0;
+    // A file with nothing new is kept: it marks the account as checked.
+    it.include = accountId !== null && !problem(it);
 }
 
 const good = (it: Item) => it.rows.filter((r) => !r.error);
@@ -145,7 +146,6 @@ async function recount(list: Item[]) {
     if (!stale.length) return;
     try {
         await count(stale);
-        stale.forEach((it) => (it.include = fresh(it) > 0));
     } catch (e) {
         error.value = (e as Error).message;
     }
@@ -257,7 +257,10 @@ function commit() {
             })),
         },
         {
-            onSuccess: () => window.scrollTo(0, 0),
+            onSuccess: () => {
+                emit('saved');
+                window.scrollTo(0, 0);
+            },
             onError: (errors) => (error.value = Object.values(errors)[0] ?? 'The import did not go through.'),
             onFinish: () => (saving.value = false),
         },
@@ -370,18 +373,20 @@ function commit() {
             <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
             <div class="flex flex-wrap gap-2">
                 <Button variant="outline" @click="emit('cancel')">Back</Button>
-                <Button :disabled="saving || !chosen.length || total === 0 || waiting > 0" @click="commit">
+                <Button :disabled="saving || !chosen.length || waiting > 0" @click="commit">
                     {{
                         saving
                             ? 'Importing…'
-                            : `Import ${total} ${total === 1 ? 'transaction' : 'transactions'} from ${chosen.length} ${chosen.length === 1 ? 'file' : 'files'}`
+                            : total === 0
+                              ? 'Nothing new, mark as checked'
+                              : `Import ${total} ${total === 1 ? 'transaction' : 'transactions'} from ${chosen.length} ${chosen.length === 1 ? 'file' : 'files'}`
                     }}
                 </Button>
             </div>
             <p v-if="waiting" class="text-sm text-amber-700 dark:text-amber-400">
                 Answer the {{ waiting }} possible {{ waiting === 1 ? 'repeat' : 'repeats' }} above to import.
             </p>
-            <p class="text-xs text-muted-foreground">Each file can be undone on its own afterwards, under Recent imports.</p>
+            <p class="text-xs text-muted-foreground">You can undo each file afterwards.</p>
         </CardContent>
     </Card>
 </template>

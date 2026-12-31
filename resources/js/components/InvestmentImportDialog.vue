@@ -15,7 +15,10 @@ const props = defineProps<{
     accounts: { id: number; name: string; kind: string; institution: string | null }[];
     accountId: number | null;
     kindLabels: Record<string, { label: string; flow: string }>;
+    /** A file already picked elsewhere, opened as soon as the dialog shows. */
+    file?: File | null;
 }>();
+const emit = defineEmits<{ saved: [] }>();
 const open = defineModel<boolean>('open', { required: true });
 
 const parsed = ref<Parsed | null>(null);
@@ -33,12 +36,16 @@ watch(open, (o) => {
     fileName.value = '';
     err.value = '';
     serverErr.value = '';
-    account.value = props.accountId ?? props.accounts[0]?.id ?? null;
+    // A file handed over is only matched by its institution; otherwise you pick, so it can't land in the wrong account unnoticed.
+    account.value = props.accountId ?? (props.file ? null : (props.accounts[0]?.id ?? null));
+    if (props.file) load(props.file);
 });
 
-async function pick(e: Event) {
+function pick(e: Event) {
     const f = (e.target as HTMLInputElement).files?.[0];
-    if (!f) return;
+    if (f) load(f);
+}
+async function load(f: File) {
     err.value = '';
     parsed.value = null;
     try {
@@ -96,7 +103,10 @@ function save() {
             : { account_id: account.value, file_name: fileName.value, type: p.type, rows: p.rows };
     router.post(route('investments.import'), payload as never, {
         preserveScroll: true,
-        onSuccess: () => (open.value = false),
+        onSuccess: () => {
+            open.value = false;
+            emit('saved');
+        },
         onError: (e) => (serverErr.value = Object.values(e)[0] ?? 'Something in the file could not be saved.'),
         onFinish: () => (saving.value = false),
     });
@@ -114,7 +124,11 @@ function save() {
                 >
             </DialogHeader>
             <div class="grid gap-4">
-                <div class="grid gap-2">
+                <div v-if="file" class="text-sm">
+                    <p class="break-words font-medium">{{ file.name }}</p>
+                    <p v-if="err" class="text-red-600">{{ err }}</p>
+                </div>
+                <div v-else class="grid gap-2">
                     <Label for="inv-file">File</Label>
                     <input
                         id="inv-file"
@@ -130,6 +144,7 @@ function save() {
                     <div class="grid gap-2">
                         <Label for="inv-acct">Into which account</Label>
                         <NativeSelect id="inv-acct" v-model="account">
+                            <option v-if="file" :value="null">Pick an account</option>
                             <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
                         </NativeSelect>
                     </div>

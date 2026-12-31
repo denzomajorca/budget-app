@@ -150,7 +150,7 @@ class AccountController extends Controller
         // Files whose dates overlap. When a newer download reaches back into
         // dates an older file already covers, its rows there are usually the
         // same payments worded differently, so offer to take them out.
-        $imports = $account->imports()->orderBy('first_date')->orderBy('id')->get();
+        $imports = $account->imports()->whereNotNull('first_date')->orderBy('first_date')->orderBy('id')->get();
         $files = $imports->map(function ($i) use ($imports, $asOf) {
             $covered = self::coveredBy($i, $imports);
             $trim = null;

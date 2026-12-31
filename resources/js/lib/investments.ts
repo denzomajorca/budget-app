@@ -88,6 +88,17 @@ function findHeader(t: Table, test: (cells: string[]) => boolean): number {
     return -1;
 }
 
+/**
+ * Names the company when a file is plainly one of its investment downloads, by
+ * column names no bank file uses. Anything less sure stays with the bank files.
+ */
+export function investmentSource(t: Table): 'John Hancock' | 'Fidelity' | null {
+    const has = (...names: string[]) => findHeader(t, (c) => names.every((n) => c.some((x) => x === n || x.startsWith(n + ' (')))) >= 0;
+    if (has('date', 'amount', 'subcategory', 'detail')) return 'John Hancock';
+    if (has('run date', 'action', 'symbol', 'amount') || has('symbol', 'quantity', 'current value')) return 'Fidelity';
+    return null;
+}
+
 export function parseInvestmentFile(t: Table): Parsed {
     // Past statement balances: Date plus a balance, and no Amount column.
     const bal = findHeader(
