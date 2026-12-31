@@ -104,7 +104,7 @@ class ImportController extends Controller
     public function batch(Request $request): RedirectResponse
     {
         $data = $this->validateFiles($request, true);
-        $ids = [];
+        $ids = $added = $nothingNew = [];
         foreach ($data['files'] as $f) {
             $account = Account::findOrFail($f['account_id']);
             $rows = array_values($f['rows']);
@@ -122,16 +122,23 @@ class ImportController extends Controller
             $rows = array_values(array_filter($rows, fn ($r, $i) => ! isset($drop[$i]), ARRAY_FILTER_USE_BOTH));
             $skipped += $before - count($rows);
             if (! $rows) {
+                $nothingNew[$account->id] = [$account, $f['file_name'], $skipped];
+
                 continue;
             }
             $ids[] = $this->importInto($account, $f['file_name'], $rows, $skipped, $f['settings'] ?? null)->id;
+            $added[$account->id] = true;
+        }
+        // A file with nothing new still shows the account was checked, so it counts as up to date.
+        foreach (array_diff_key($nothingNew, $added) as [$account, $name, $skipped]) {
+            $this->importInto($account, $name, [], $skipped, null);
         }
         Transfers::pair();
 
         $count = $ids ? Import::whereIn('id', $ids)->sum('rows_imported') : 0;
 
         return redirect()->route('update', $ids ? ['batch' => implode(',', $ids)] : [])
-            ->with('status', $ids ? $count.' transactions imported from '.count($ids).' '.(count($ids) === 1 ? 'file' : 'files').'.' : 'Nothing new to import: every row was already there.');
+            ->with('status', $ids ? $count.' transactions imported from '.count($ids).' '.(count($ids) === 1 ? 'file' : 'files').'.' : 'Nothing new to add: every row was already there. Marked as checked today.');
     }
 
     public function store(Request $request): RedirectResponse
@@ -229,7 +236,7 @@ class ImportController extends Controller
             Transaction::whereIn('transfer_id', $import->transactions()->select('id'))->update(['transfer_id' => null]);
             $import->transactions()->update(['transfer_id' => null]);
             $import->transactions()->delete();
-            $latest = Import::where('account_id', $import->account_id)->max('id') === $import->id;
+            $latest = Import::where('account_id', $import->account_id)->whereNotNull('first_date')->max('id') === $import->id;
             if ($latest && $import->settings_before !== null) {
                 Account::whereKey($import->account_id)->update(['import_settings' => json_encode($import->settings_before)]);
             }

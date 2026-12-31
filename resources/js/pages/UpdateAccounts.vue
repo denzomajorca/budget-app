@@ -59,9 +59,19 @@ interface RecentImport {
     created_at: string | null;
 }
 
+/** One account in the checklist, with the last file that went into it. */
+interface AccountRow {
+    id: number;
+    investment: boolean;
+    name: string;
+    current: boolean;
+    records_to: string | null;
+    last: RecentImport | null;
+}
+
 const props = defineProps<{
-    banks: { name: string; url: string; accounts: string[]; last_file: string | null; investments: boolean }[];
-    others: string[];
+    banks: { name: string; url: string; accounts: string[]; rows: AccountRow[]; last_file: string | null; investments: boolean }[];
+    others: AccountRow[];
     accounts: Account[];
     investmentAccounts: { id: number; name: string; kind: string; institution: string | null }[];
     activityKinds: Record<string, { label: string; flow: string }>;
@@ -72,6 +82,14 @@ const props = defineProps<{
 
 /** Banks opened on this visit, shown with a tick. */
 const opened = ref<string[]>([]);
+
+const groups = computed(() => [
+    ...props.banks.map((b) => ({ name: b.name, url: b.url as string | null, rows: b.rows })),
+    ...(props.others.length ? [{ name: 'Other accounts', url: null, rows: props.others }] : []),
+]);
+const allRows = computed(() => groups.value.flatMap((g) => g.rows));
+const currentCount = computed(() => allRows.value.filter((a) => a.current).length);
+const linkTo = (i: RecentImport) => (i.investment ? route('investments.index') : route('transactions.index', { import: i.id }));
 
 const step = ref<'file' | 'columns' | 'preview' | 'batch'>('file');
 const batchFiles = ref<File[]>([]);
@@ -346,7 +364,8 @@ function setBalance() {
 }
 
 const undoId = ref<string | null>(null);
-const keyOf = (i: RecentImport) => (i.investment ? 'v' : 'b') + i.id;
+/** Where an Undo was pressed: in the checklist (a) or under Recent imports (r). */
+const keyOf = (where: 'a' | 'r', i: RecentImport) => where + (i.investment ? 'v' : 'b') + i.id;
 function undo(i: RecentImport) {
     router.delete(route(i.investment ? 'investments.import.destroy' : 'imports.destroy', i.id), {
         preserveScroll: true,
@@ -359,8 +378,26 @@ const rowsWord = (i: RecentImport) => (i.investment ? 'row' : 'transaction') + (
 <template>
     <Head title="Update my accounts" />
     <AppLayout :breadcrumbs="[{ title: 'Update my accounts', href: '/update' }]">
-        <div class="mx-auto flex w-full flex-col gap-6 p-4" :class="step === 'file' ? 'max-w-xl' : 'max-w-5xl'">
-            <h1 class="text-xl font-semibold">Update my accounts</h1>
+        <div class="mx-auto flex w-full flex-col gap-6 p-4" :class="step === 'file' ? 'max-w-xl lg:max-w-6xl' : 'max-w-5xl'">
+            <div class="hidden items-center justify-between gap-6 md:flex">
+                <div>
+                    <h1 class="text-xl font-semibold">Update my accounts</h1>
+                    <p v-if="step === 'file' && allRows.length" class="mt-1 hidden text-muted-foreground lg:block">
+                        {{ currentCount }} of {{ allRows.length }} accounts are up to date. Open a bank's website, download your transactions as CSV
+                        or Excel, then choose the files here.
+                    </p>
+                </div>
+                <label
+                    v-if="step === 'file' && allRows.length"
+                    class="hidden min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-xl bg-primary px-5 font-semibold text-primary-foreground focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 lg:flex"
+                    :class="dragging && 'ring-2 ring-ring ring-offset-2 ring-offset-background'"
+                >
+                    <FileUp class="size-5" aria-hidden="true" />{{
+                        reading ? 'Reading…' : dragging ? 'Drop them here' : 'Choose files, or drop them anywhere'
+                    }}
+                    <input type="file" class="sr-only" multiple accept=".csv,.txt,.xls,.xlsx,text/csv" :disabled="reading" @change="choose" />
+                </label>
+            </div>
 
             <!-- Finished import -->
             <Card v-if="done && step === 'file'" class="border-emerald-600/40">
@@ -460,11 +497,101 @@ const rowsWord = (i: RecentImport) => (i.investment ? 'row' : 'transaction') + (
                 :accounts="accounts"
                 :files="batchFiles"
                 @single="single"
+                @saved="step = 'file'"
                 @cancel="step = 'file'"
             />
 
-            <!-- Start: get the files, then choose them -->
-            <template v-if="step === 'file'">
+            <!-- Computer: every account in one checklist -->
+            <div v-if="step === 'file' && allRows.length" class="hidden gap-3 lg:grid">
+                <p v-if="fileError" class="text-sm text-red-600">{{ fileError }}</p>
+                <div class="overflow-x-auto rounded-2xl border">
+                    <table class="w-full">
+                        <thead class="text-left text-sm text-muted-foreground">
+                            <tr>
+                                <th class="px-3 py-2.5 font-medium xl:px-4">Account</th>
+                                <th class="px-3 py-2.5 font-medium xl:px-4">Status</th>
+                                <th class="px-3 py-2.5 font-medium xl:px-4">Last file added</th>
+                                <th class="px-3 py-2.5 font-medium xl:px-4">Added last time</th>
+                                <th class="px-3 py-2.5 font-medium xl:px-4">Records up to</th>
+                                <th class="px-4 py-2.5"><span class="sr-only">Actions</span></th>
+                            </tr>
+                        </thead>
+                        <tbody v-for="g in groups" :key="g.name">
+                            <tr class="border-t bg-muted/50">
+                                <th colspan="5" scope="rowgroup" class="px-3 py-2 text-left font-semibold xl:px-4">{{ g.name }}</th>
+                                <td class="px-3 py-2 text-right xl:px-4">
+                                    <Button v-if="g.url" as-child size="sm" variant="outline"
+                                        ><a
+                                            :href="g.url"
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            @click="opened.includes(g.name) || opened.push(g.name)"
+                                            >{{ opened.includes(g.name) ? 'Opened' : 'Open website'
+                                            }}<component :is="opened.includes(g.name) ? Check : ExternalLink" class="size-4" aria-hidden="true" /></a
+                                    ></Button>
+                                </td>
+                            </tr>
+                            <template v-for="a in g.rows" :key="(a.investment ? 'v' : 'b') + a.id">
+                                <tr class="border-t">
+                                    <td class="py-2 pl-7 pr-3 xl:pl-8 xl:pr-4">{{ a.name }}</td>
+                                    <td class="px-3 py-2 xl:px-4">
+                                        <span
+                                            class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-sm font-semibold"
+                                            :class="
+                                                a.current
+                                                    ? 'bg-emerald-600/15 text-emerald-700 dark:text-emerald-400'
+                                                    : 'bg-amber-500/15 text-amber-800 dark:text-amber-400'
+                                            "
+                                            >{{ a.current ? 'Up to date' : 'Needs a file' }}</span
+                                        >
+                                    </td>
+                                    <td class="whitespace-nowrap px-3 py-2 xl:px-4">
+                                        {{ a.last?.created_at ? dayOf(a.last.created_at) : 'None yet' }}
+                                    </td>
+                                    <td class="whitespace-nowrap px-3 py-2 xl:px-4">
+                                        <Link
+                                            v-if="a.last?.rows"
+                                            :href="linkTo(a.last)"
+                                            class="underline decoration-muted-foreground/50 underline-offset-4 hover:decoration-current"
+                                            >{{ a.last.rows }} {{ rowsWord(a.last) }}</Link
+                                        >
+                                        <span v-else-if="a.last" class="text-muted-foreground">Nothing new</span>
+                                    </td>
+                                    <td class="whitespace-nowrap px-3 py-2 xl:px-4">{{ a.records_to ? shortDate(a.records_to) : '' }}</td>
+                                    <td class="px-3 py-2 text-right xl:px-4">
+                                        <Button
+                                            v-if="a.last?.rows && undoId !== keyOf('a', a.last)"
+                                            size="sm"
+                                            variant="ghost"
+                                            @click="undoId = keyOf('a', a.last)"
+                                            ><Undo2 class="size-4" />Undo last file</Button
+                                        >
+                                    </td>
+                                </tr>
+                                <tr v-if="a.last && undoId === keyOf('a', a.last)">
+                                    <td colspan="6" class="px-4 pb-3">
+                                        <div class="flex flex-wrap items-center justify-end gap-2 text-sm">
+                                            <span
+                                                >Remove the {{ a.last.rows }} {{ rowsWord(a.last) }} that {{ a.last.file_name }} added to
+                                                {{ a.name }}?</span
+                                            >
+                                            <Button size="sm" variant="destructive" @click="undo(a.last)">Yes, undo</Button>
+                                            <Button size="sm" variant="outline" @click="undoId = null">Keep</Button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+                <p class="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Lock class="size-4 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />Your banks only see you signing in. This
+                    app never asks for a bank password and stores no connection.
+                </p>
+            </div>
+
+            <!-- Phone, and small windows: get the files, then choose them -->
+            <div v-if="step === 'file'" class="flex flex-col gap-6" :class="allRows.length && 'lg:hidden'">
                 <div class="flex gap-3 rounded-2xl bg-card p-4 md:border">
                     <Lock class="mt-0.5 size-5 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
                     <p>Your banks only see you signing in. This app never asks for a bank password and stores no connection.</p>
@@ -508,7 +635,7 @@ const rowsWord = (i: RecentImport) => (i.investment ? 'row' : 'transaction') + (
                         </li>
                     </ul>
                     <p v-if="others.length" class="mt-2 text-sm text-muted-foreground">
-                        No website link yet for {{ others.join(', ') }}. Open that bank yourself and download the file there.
+                        No website link yet for {{ others.map((o) => o.name).join(', ') }}. Open that bank yourself and download the file there.
                     </p>
                     <details class="mt-3 text-sm text-muted-foreground">
                         <summary class="cursor-pointer py-1 text-primary">Can't find the download on your iPhone?</summary>
@@ -540,7 +667,7 @@ const rowsWord = (i: RecentImport) => (i.investment ? 'row' : 'transaction') + (
                         <p v-if="fileError" class="mt-2 text-sm text-red-600">{{ fileError }}</p>
                     </template>
                 </section>
-            </template>
+            </div>
 
             <!-- Step 2: columns -->
             <Card v-if="step === 'columns'">
@@ -733,13 +860,9 @@ const rowsWord = (i: RecentImport) => (i.investment ? 'row' : 'transaction') + (
                 <h2 class="text-lg font-bold">Recent imports</h2>
                 <p class="mb-3 mt-1 text-muted-foreground">Undo takes out everything that file added.</p>
                 <ul class="divide-y overflow-hidden rounded-2xl bg-card md:border">
-                    <li v-for="i in imports" :key="keyOf(i)" class="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5">
+                    <li v-for="i in imports" :key="keyOf('r', i)" class="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5">
                         <div class="min-w-0 flex-1">
-                            <Link
-                                :href="i.investment ? route('investments.index') : route('transactions.index', { import: i.id })"
-                                class="block truncate font-semibold leading-snug hover:underline"
-                                >{{ i.file_name }}</Link
-                            >
+                            <Link :href="linkTo(i)" class="block truncate font-semibold leading-snug hover:underline">{{ i.file_name }}</Link>
                             <div class="text-sm text-muted-foreground">
                                 {{ i.rows }} into {{ i.account_name
                                 }}<template v-if="i.first_date && i.last_date">
@@ -747,7 +870,9 @@ const rowsWord = (i: RecentImport) => (i.investment ? 'row' : 'transaction') + (
                                 ><template v-else-if="i.created_at"> · added {{ dayOf(i.created_at) }}</template>
                             </div>
                         </div>
-                        <Button v-if="undoId !== keyOf(i)" size="sm" variant="ghost" @click="undoId = keyOf(i)"><Undo2 class="size-4" />Undo</Button>
+                        <Button v-if="undoId !== keyOf('r', i)" size="sm" variant="ghost" @click="undoId = keyOf('r', i)"
+                            ><Undo2 class="size-4" />Undo</Button
+                        >
                         <div v-else class="flex w-full flex-wrap items-center gap-2 text-sm">
                             <span class="mr-auto">Remove {{ i.rows === 1 ? 'this' : 'these' }} {{ i.rows }} {{ rowsWord(i) }}?</span>
                             <Button size="sm" variant="destructive" @click="undo(i)">Yes, undo</Button>

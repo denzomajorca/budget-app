@@ -81,7 +81,7 @@ class PhoneTest extends TestCase
             ->where('banks.0.last_file', now()->toIso8601String())
             ->where('banks.1.url', 'https://www.tropicalfcu.com/login')->where('banks.1.last_file', null)
             ->where('banks.2.investments', true)
-            ->where('others', ['Corner Bank']));
+            ->has('others', 1)->where('others.0.name', 'Corner Bank'));
         $this->get('/more')->assertInertia(fn (Assert $p) => $p->where('last_updated', now()->toIso8601String()));
     }
 }
