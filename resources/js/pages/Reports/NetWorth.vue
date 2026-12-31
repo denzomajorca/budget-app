@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import PageBody from '@/components/PageBody.vue';
+import PageHeader from '@/components/PageHeader.vue';
 import ReportsTabs from '@/components/ReportsTabs.vue';
-import SpanPicker from '@/components/SpanPicker.vue';
+import Segmented from '@/components/Segmented.vue';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { axisDollars, dollars, niceScale, signedDollars } from '@/lib/format';
@@ -57,19 +59,18 @@ const debts = computed(() => props.accounts.filter((a) => a.is_debt && a.balance
 const efTone = computed(() => {
     const m = props.emergency.months;
     if (m === null) return '';
-    return m >= 6 ? 'text-emerald-700 dark:text-emerald-400' : m >= 3 ? 'text-amber-600' : 'text-red-600';
+    return m >= 6 ? 'text-emerald-700 dark:text-emerald-400' : m >= 3 ? 'text-amber-600' : 'text-red-600 dark:text-red-400';
 });
 </script>
 
 <template>
     <Head title="Net worth" />
     <AppLayout :breadcrumbs="[{ title: 'Reports', href: '/reports' }]">
-        <div class="mx-auto flex w-full min-w-0 max-w-6xl flex-1 flex-col gap-4 p-4">
-            <h1 class="text-xl font-semibold">Reports</h1>
-            <ReportsTabs current="networth" />
+        <PageBody>
+            <PageHeader title="Reports">What you own minus what you owe at the end of each month, investments included.</PageHeader>
             <div class="flex flex-wrap items-center justify-between gap-2">
-                <p class="text-sm text-muted-foreground">What you own minus what you owe at the end of each month, investments included.</p>
-                <SpanPicker label="How many months" :value="months" :options="spans.map((s) => ({ value: s, label: `${s} months` }))" @pick="pick" />
+                <ReportsTabs current="networth" />
+                <Segmented label="How many months" :value="months" :options="spans.map((s) => ({ value: s, label: `${s} months` }))" @pick="pick" />
             </div>
 
             <div class="grid grid-cols-1 gap-4 md:grid-cols-3 [&>*]:min-w-0">
@@ -85,9 +86,11 @@ const efTone = computed(() => {
                 <Card>
                     <CardHeader class="pb-2">
                         <CardDescription>Change since {{ shortDate(from) }}</CardDescription>
-                        <CardTitle class="text-2xl tabular-nums" :class="change >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600'">{{
-                            signedDollars(change)
-                        }}</CardTitle>
+                        <CardTitle
+                            class="text-2xl tabular-nums"
+                            :class="change >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'"
+                            >{{ signedDollars(change) }}</CardTitle
+                        >
                     </CardHeader>
                     <CardContent class="text-sm text-muted-foreground">over {{ months }} months</CardContent>
                 </Card>
@@ -205,6 +208,6 @@ const efTone = computed(() => {
                     </CardContent>
                 </Card>
             </div>
-        </div>
+        </PageBody>
     </AppLayout>
 </template>

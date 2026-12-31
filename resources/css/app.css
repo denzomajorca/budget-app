@@ -91,6 +91,48 @@ html {
     }
 }
 
+:root {
+    --table-band: color-mix(in srgb, hsl(var(--muted)) 50%, hsl(var(--card)));
+}
+
+/*
+ * One look for every table: same text, padding, header band and lines.
+ * Add data-table-inset inside a card with a title, so the columns line up with the title.
+ */
+@layer components {
+    .data-table {
+        @apply w-full text-sm;
+    }
+
+    :where(.data-table) thead {
+        @apply text-left text-muted-foreground;
+        background-color: var(--table-band);
+    }
+
+    :where(.data-table) th {
+        @apply px-3 py-2 text-left font-medium md:px-4;
+    }
+
+    :where(.data-table) td {
+        @apply px-3 py-2 md:px-4;
+    }
+
+    :where(.data-table) tbody > tr,
+    :where(.data-table) tfoot > tr {
+        @apply border-t;
+    }
+
+    :where(.data-table-inset) th:first-child,
+    :where(.data-table-inset) td:first-child {
+        @apply pl-6;
+    }
+
+    :where(.data-table-inset) th:last-child,
+    :where(.data-table-inset) td:last-child {
+        @apply pr-6;
+    }
+}
+
 /*
  * The phone design ("Light lists", dark by default). Everything here is
  * limited to narrow screens, so the computer version keeps its own look.

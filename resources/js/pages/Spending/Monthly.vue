@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PageBody from '@/components/PageBody.vue';
+import PageHeader from '@/components/PageHeader.vue';
 import SpendingTabs from '@/components/SpendingTabs.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -89,35 +91,36 @@ const cell = (v: number) => (v === 0 ? '–' : dollars.format(v / 100));
 <template>
     <Head title="Spending by month" />
     <AppLayout :breadcrumbs="[{ title: 'Spending', href: '/spending' }]">
-        <div class="mx-auto flex w-full max-w-[100rem] flex-col gap-4 p-4">
-            <div class="flex flex-wrap items-end justify-between gap-3">
-                <div>
-                    <h1 class="text-xl font-semibold">Spending by month</h1>
-                    <p class="text-sm text-muted-foreground">
-                        Each category month by month.
-                        <span class="rounded bg-amber-100 px-1 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">Highlighted</span>
-                        months are well above that category's average. Tap any amount to see those transactions.
-                    </p>
-                </div>
-                <SpendingTabs current="monthly" />
-            </div>
+        <PageBody>
+            <PageHeader title="Spending by month">
+                Each category month by month.
+                <span class="rounded bg-amber-100 px-1 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">Highlighted</span>
+                months are well above that category's average. Tap any amount to see those transactions.
+            </PageHeader>
+            <SpendingTabs current="monthly" />
 
             <Card>
-                <CardContent class="flex flex-wrap items-end gap-3 p-4">
-                    <label class="grid gap-1 text-sm">
-                        <span class="text-muted-foreground">From</span>
+                <CardContent class="flex flex-wrap items-center gap-3 p-4">
+                    <label class="relative block">
+                        <span class="pointer-events-none absolute -top-2 left-2 bg-card px-1 text-xs text-muted-foreground">From</span>
                         <Input v-model="pick.from" type="month" class="w-44" @change="apply" />
                     </label>
-                    <label class="grid gap-1 text-sm">
-                        <span class="text-muted-foreground">To</span>
+                    <label class="relative block">
+                        <span class="pointer-events-none absolute -top-2 left-2 bg-card px-1 text-xs text-muted-foreground">To</span>
                         <Input v-model="pick.to" type="month" class="w-44" @change="apply" />
                     </label>
                     <div class="flex flex-wrap gap-2">
-                        <Button size="sm" variant="outline" @click="load(`${thisYear}-01`, `${thisYear}-12`)">This year</Button>
-                        <Button size="sm" variant="outline" @click="load(`${thisYear - 1}-01`, `${thisYear - 1}-12`)">Last year</Button>
-                        <Button size="sm" variant="outline" @click="last12">Last 12 months</Button>
+                        <Button size="sm" class="md:h-9 md:px-4" variant="outline" @click="load(`${thisYear}-01`, `${thisYear}-12`)"
+                            >This year</Button
+                        >
+                        <Button size="sm" class="md:h-9 md:px-4" variant="outline" @click="load(`${thisYear - 1}-01`, `${thisYear - 1}-12`)"
+                            >Last year</Button
+                        >
+                        <Button size="sm" class="md:h-9 md:px-4" variant="outline" @click="last12">Last 12 months</Button>
                     </div>
-                    <Button size="sm" variant="ghost" class="ml-auto" @click="toggleAll">{{ allOpen ? 'Collapse all' : 'Expand all' }}</Button>
+                    <Button size="sm" variant="ghost" class="ml-auto md:h-9 md:px-4" @click="toggleAll">{{
+                        allOpen ? 'Collapse all' : 'Expand all'
+                    }}</Button>
                 </CardContent>
             </Card>
 
@@ -126,17 +129,26 @@ const cell = (v: number) => (v === 0 ? '–' : dollars.format(v / 100));
                     <table class="w-full border-separate border-spacing-0 text-sm tabular-nums">
                         <thead class="text-muted-foreground">
                             <tr>
-                                <th class="sticky left-0 z-20 min-w-40 border-b bg-card px-3 py-2 text-left font-medium sm:min-w-56">Category</th>
+                                <th
+                                    class="sticky left-0 z-20 min-w-40 border-b bg-[var(--table-band)] px-3 py-2 text-left font-medium sm:min-w-48 md:pl-4 md:pr-2"
+                                >
+                                    Category
+                                </th>
                                 <th
                                     v-for="m in months"
                                     :key="m.key"
-                                    class="whitespace-nowrap border-b bg-muted/40 px-3 py-2 text-right font-medium"
+                                    class="whitespace-nowrap border-b bg-[var(--table-band)] px-3 py-2 text-right font-medium md:px-2"
                                     :class="m.future ? 'opacity-50' : ''"
                                 >
                                     {{ m.label }}<span v-if="multiYear" class="block text-xs font-normal">{{ m.year }}</span>
                                 </th>
-                                <th class="whitespace-nowrap border-b border-l bg-muted/40 px-3 py-2 text-right font-medium">Total</th>
-                                <th class="whitespace-nowrap border-b bg-muted/40 px-3 py-2 text-right font-medium" :title="`Over ${counted} months`">
+                                <th class="whitespace-nowrap border-b border-l bg-[var(--table-band)] px-3 py-2 text-right font-medium md:px-2">
+                                    Total
+                                </th>
+                                <th
+                                    class="whitespace-nowrap border-b bg-[var(--table-band)] px-3 py-2 text-right font-medium md:px-2"
+                                    :title="`Over ${counted} months`"
+                                >
                                     Average
                                 </th>
                             </tr>
@@ -145,17 +157,19 @@ const cell = (v: number) => (v === 0 ? '–' : dollars.format(v / 100));
                             <tr>
                                 <th
                                     :colspan="months.length + 3"
-                                    class="border-b bg-muted px-3 pb-1.5 pt-3 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+                                    class="border-b bg-muted px-3 py-2 text-left font-semibold text-muted-foreground md:px-2 md:pl-4"
                                 >
                                     <span class="sticky left-3">{{ s.title }}</span>
                                 </th>
                             </tr>
                             <tr v-if="!s.groups.length">
-                                <td :colspan="months.length + 3" class="border-b px-3 py-3 text-muted-foreground">Nothing in these months.</td>
+                                <td :colspan="months.length + 3" class="border-b px-3 py-3 text-muted-foreground md:px-2">
+                                    Nothing in these months.
+                                </td>
                             </tr>
                             <template v-for="g in s.groups" :key="g.filter">
                                 <tr class="hover:bg-muted/30">
-                                    <th class="sticky left-0 z-10 border-b bg-card px-3 py-2 text-left font-medium">
+                                    <th class="sticky left-0 z-10 border-b bg-card px-3 py-2 text-left font-medium md:pl-4 md:pr-2">
                                         <button
                                             v-if="g.children.length"
                                             type="button"
@@ -170,7 +184,7 @@ const cell = (v: number) => (v === 0 ? '–' : dollars.format(v / 100));
                                     <td
                                         v-for="(v, i) in g.values"
                                         :key="i"
-                                        class="whitespace-nowrap border-b px-3 py-2 text-right"
+                                        class="whitespace-nowrap border-b px-3 py-2 text-right md:px-2"
                                         :class="
                                             s.kind === 'expense' && g.high.includes(months[i].key)
                                                 ? 'bg-amber-100 text-amber-950 dark:bg-amber-900/40 dark:text-amber-100'
@@ -180,18 +194,20 @@ const cell = (v: number) => (v === 0 ? '–' : dollars.format(v / 100));
                                         <Link v-if="v" :href="txLink(g.filter, months[i])" class="hover:underline">{{ cell(v) }}</Link>
                                         <span v-else class="text-muted-foreground">–</span>
                                     </td>
-                                    <td class="whitespace-nowrap border-b border-l px-3 py-2 text-right font-medium">
+                                    <td class="whitespace-nowrap border-b border-l px-3 py-2 text-right font-medium md:px-2">
                                         <Link :href="txLink(g.filter)" class="hover:underline">{{ cell(g.total) }}</Link>
                                     </td>
-                                    <td class="whitespace-nowrap border-b px-3 py-2 text-right text-muted-foreground">{{ cell(g.average) }}</td>
+                                    <td class="whitespace-nowrap border-b px-3 py-2 text-right text-muted-foreground md:px-2">
+                                        {{ cell(g.average) }}
+                                    </td>
                                 </tr>
                                 <template v-if="open[key(s, g)]">
                                     <tr v-for="c in g.children" :key="c.filter" class="text-muted-foreground hover:bg-muted/30">
-                                        <th class="sticky left-0 z-10 border-b bg-card py-1.5 pl-9 pr-3 text-left font-normal">{{ c.label }}</th>
+                                        <th class="sticky left-0 z-10 border-b bg-card py-2 pl-9 pr-3 text-left font-normal">{{ c.label }}</th>
                                         <td
                                             v-for="(v, i) in c.values"
                                             :key="i"
-                                            class="whitespace-nowrap border-b px-3 py-1.5 text-right"
+                                            class="whitespace-nowrap border-b px-3 py-2 text-right md:px-2"
                                             :class="
                                                 s.kind === 'expense' && c.high.includes(months[i].key)
                                                     ? 'bg-amber-100 text-amber-950 dark:bg-amber-900/40 dark:text-amber-100'
@@ -201,40 +217,43 @@ const cell = (v: number) => (v === 0 ? '–' : dollars.format(v / 100));
                                             <Link v-if="v" :href="txLink(c.filter, months[i])" class="hover:underline">{{ cell(v) }}</Link>
                                             <span v-else>–</span>
                                         </td>
-                                        <td class="whitespace-nowrap border-b border-l px-3 py-1.5 text-right">
+                                        <td class="whitespace-nowrap border-b border-l px-3 py-2 text-right md:px-2">
                                             <Link :href="txLink(c.filter)" class="hover:underline">{{ cell(c.total) }}</Link>
                                         </td>
-                                        <td class="whitespace-nowrap border-b px-3 py-1.5 text-right">{{ cell(c.average) }}</td>
+                                        <td class="whitespace-nowrap border-b px-3 py-2 text-right md:px-2">{{ cell(c.average) }}</td>
                                     </tr>
                                 </template>
                             </template>
                             <tr class="font-semibold">
-                                <th class="sticky left-0 z-10 border-b-2 bg-card px-3 py-2 text-left">{{ s.totals.label }}</th>
-                                <td v-for="(v, i) in s.totals.values" :key="i" class="whitespace-nowrap border-b-2 px-3 py-2 text-right">
+                                <th class="sticky left-0 z-10 border-b-2 bg-card px-3 py-2 text-left md:pl-4 md:pr-2">{{ s.totals.label }}</th>
+                                <td v-for="(v, i) in s.totals.values" :key="i" class="whitespace-nowrap border-b-2 px-3 py-2 text-right md:px-2">
                                     {{ cell(v) }}
                                 </td>
-                                <td class="whitespace-nowrap border-b-2 border-l px-3 py-2 text-right">{{ cell(s.totals.total) }}</td>
-                                <td class="whitespace-nowrap border-b-2 px-3 py-2 text-right">{{ cell(s.totals.average) }}</td>
+                                <td class="whitespace-nowrap border-b-2 border-l px-3 py-2 text-right md:px-2">{{ cell(s.totals.total) }}</td>
+                                <td class="whitespace-nowrap border-b-2 px-3 py-2 text-right md:px-2">{{ cell(s.totals.average) }}</td>
                             </tr>
                         </tbody>
                         <tbody>
                             <tr class="font-semibold">
-                                <th class="sticky left-0 z-10 bg-card px-3 py-2.5 text-left">Left over (income − spending)</th>
+                                <th class="sticky left-0 z-10 bg-card px-3 py-2 text-left md:pl-4 md:pr-2">Left over (income − spending)</th>
                                 <td
                                     v-for="(v, i) in net.values"
                                     :key="i"
-                                    class="whitespace-nowrap px-3 py-2.5 text-right"
+                                    class="whitespace-nowrap px-3 py-2 text-right md:px-2"
                                     :class="v < 0 ? 'text-red-600 dark:text-red-400' : ''"
                                 >
                                     {{ cell(v) }}
                                 </td>
                                 <td
-                                    class="whitespace-nowrap border-l px-3 py-2.5 text-right"
+                                    class="whitespace-nowrap border-l px-3 py-2 text-right md:px-2"
                                     :class="net.total < 0 ? 'text-red-600 dark:text-red-400' : ''"
                                 >
                                     {{ cell(net.total) }}
                                 </td>
-                                <td class="whitespace-nowrap px-3 py-2.5 text-right" :class="net.average < 0 ? 'text-red-600 dark:text-red-400' : ''">
+                                <td
+                                    class="whitespace-nowrap px-3 py-2 text-right md:px-2"
+                                    :class="net.average < 0 ? 'text-red-600 dark:text-red-400' : ''"
+                                >
                                     {{ cell(net.average) }}
                                 </td>
                             </tr>
@@ -242,10 +261,10 @@ const cell = (v: number) => (v === 0 ? '–' : dollars.format(v / 100));
                     </table>
                 </div>
             </Card>
-            <p class="text-xs text-muted-foreground">
+            <p class="text-xs text-muted-foreground md:text-sm">
                 Transfers between your accounts are left out. Average is over {{ counted }} {{ counted === 1 ? 'month' : 'months' }}; months that
                 haven't happened yet don't count.
             </p>
-        </div>
+        </PageBody>
     </AppLayout>
 </template>

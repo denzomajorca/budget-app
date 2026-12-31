@@ -1,26 +1,13 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import Segmented from '@/components/Segmented.vue';
 
 defineProps<{ current: 'compare' | 'monthly' }>();
+const tabs = [
+    { value: 'compare', label: 'Compare periods', href: route('spending') },
+    { value: 'monthly', label: 'By month', href: route('spending.monthly') },
+];
 </script>
 
 <template>
-    <div class="inline-flex rounded-md border p-0.5 text-sm" role="tablist" aria-label="Spending view">
-        <Link
-            :href="route('spending')"
-            role="tab"
-            :aria-selected="current === 'compare'"
-            class="rounded px-3 py-1.5"
-            :class="current === 'compare' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'"
-            >Compare periods</Link
-        >
-        <Link
-            :href="route('spending.monthly')"
-            role="tab"
-            :aria-selected="current === 'monthly'"
-            class="rounded px-3 py-1.5"
-            :class="current === 'monthly' ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'"
-            >By month</Link
-        >
-    </div>
+    <Segmented tabs label="Spending view" :value="current" :options="tabs" />
 </template>

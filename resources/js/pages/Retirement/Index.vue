@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import InputError from '@/components/InputError.vue';
+import PageBody from '@/components/PageBody.vue';
+import PageHeader from '@/components/PageHeader.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -154,7 +156,9 @@ const headline = computed(() => {
     return { on_track: 'On track', close: 'Close, with little room to spare', short: 'Not on track yet' }[p.value.status];
 });
 const tone = computed(() =>
-    !p.value ? '' : { on_track: 'text-emerald-700 dark:text-emerald-400', close: 'text-amber-600', short: 'text-red-600' }[p.value.status],
+    !p.value
+        ? ''
+        : { on_track: 'text-emerald-700 dark:text-emerald-400', close: 'text-amber-600', short: 'text-red-600 dark:text-red-400' }[p.value.status],
 );
 const lasts = (pr: Projection) => (pr.runs_out_at === null ? `past ${lastAge.value}` : `to age ${pr.runs_out_at}`);
 
@@ -207,7 +211,7 @@ const fixes = computed(() => {
 // Chart: savings by age, two paths.
 const narrow = useMediaQuery('(max-width: 640px)');
 const W = computed(() => (narrow.value ? 360 : 720));
-const H = computed(() => (narrow.value ? 220 : 260));
+const H = computed(() => (narrow.value ? 220 : 250));
 const pad = computed(() => ({ l: narrow.value ? 46 : 56, r: 10, t: 12, b: 24 }));
 const scale = computed(() =>
     niceScale(0, Math.max(...(p.value ? [...p.value.expected.points, ...p.value.cautious.points].map((q) => q.balance) : [1]), 1)),
@@ -227,13 +231,10 @@ const ageTicks = computed(() => {
 <template>
     <Head title="Retirement" />
     <AppLayout :breadcrumbs="[{ title: 'Retirement', href: '/retirement' }]">
-        <div class="mx-auto flex w-full min-w-0 max-w-6xl flex-1 flex-col gap-4 p-4">
-            <div>
-                <h1 class="text-xl font-semibold">Retirement</h1>
-                <p class="text-sm text-muted-foreground">
-                    Will your savings last? An estimate in today's dollars, using your own numbers from the app. It's a guide, not financial advice.
-                </p>
-            </div>
+        <PageBody>
+            <PageHeader title="Retirement">
+                Will your savings last? An estimate in today's dollars, using your own numbers from the app. It's a guide, not financial advice.
+            </PageHeader>
 
             <Card v-if="!plan">
                 <CardHeader>
@@ -437,6 +438,6 @@ const ageTicks = computed(() => {
                     </p>
                 </CardContent>
             </Card>
-        </div>
+        </PageBody>
     </AppLayout>
 </template>

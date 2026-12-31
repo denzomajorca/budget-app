@@ -3,6 +3,8 @@ import BatchImport from '@/components/BatchImport.vue';
 import InputError from '@/components/InputError.vue';
 import InvestmentImportDialog from '@/components/InvestmentImportDialog.vue';
 import NativeSelect from '@/components/NativeSelect.vue';
+import PageBody from '@/components/PageBody.vue';
+import PageHeader from '@/components/PageHeader.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -386,26 +388,26 @@ const rowsWord = (i: RecentImport) => (i.investment ? 'row' : 'transaction') + (
 <template>
     <Head title="Update my accounts" />
     <AppLayout :breadcrumbs="[{ title: 'Update my accounts', href: '/update' }]">
-        <div class="mx-auto flex w-full flex-col gap-6 p-4" :class="step === 'file' ? 'max-w-xl lg:max-w-6xl' : 'max-w-5xl'">
-            <div class="hidden items-center justify-between gap-6 md:flex">
-                <div>
-                    <h1 class="text-xl font-semibold">Update my accounts</h1>
-                    <p v-if="step === 'file' && allRows.length" class="mt-1 hidden text-muted-foreground lg:block">
-                        {{ currentCount }} of {{ allRows.length }} accounts are up to date. Open a bank's website, download your transactions as CSV
-                        or Excel, then choose the files here.
-                    </p>
-                </div>
-                <label
-                    v-if="step === 'file' && allRows.length"
-                    class="hidden min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-xl bg-primary px-5 font-semibold text-primary-foreground focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 lg:flex"
-                    :class="dragging && 'ring-2 ring-ring ring-offset-2 ring-offset-background'"
+        <PageBody>
+            <PageHeader title="Update my accounts" class="max-md:hidden">
+                <template v-if="step === 'file' && allRows.length" #default
+                    ><span class="hidden lg:inline"
+                        >{{ currentCount }} of {{ allRows.length }} accounts are up to date. Open a bank's website, download your transactions as CSV
+                        or Excel, then choose the files here.</span
+                    ></template
                 >
-                    <FileUp class="size-5" aria-hidden="true" />{{
-                        reading ? 'Reading…' : dragging ? 'Drop them here' : 'Choose files, or drop them anywhere'
-                    }}
-                    <input type="file" class="sr-only" multiple accept=".csv,.txt,.xls,.xlsx,text/csv" :disabled="reading" @change="choose" />
-                </label>
-            </div>
+                <template v-if="step === 'file' && allRows.length" #actions>
+                    <label
+                        class="hidden h-9 cursor-pointer items-center gap-2 whitespace-nowrap rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground shadow focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 hover:bg-primary/90 lg:flex"
+                        :class="dragging && 'ring-2 ring-ring ring-offset-2 ring-offset-background'"
+                    >
+                        <FileUp class="size-4" aria-hidden="true" />{{
+                            reading ? 'Reading…' : dragging ? 'Drop them here' : 'Choose files, or drop them anywhere'
+                        }}
+                        <input type="file" class="sr-only" multiple accept=".csv,.txt,.xls,.xlsx,text/csv" :disabled="reading" @change="choose" />
+                    </label>
+                </template>
+            </PageHeader>
 
             <!-- Finished import -->
             <Card v-if="done && step === 'file'" class="border-emerald-600/40">
@@ -510,24 +512,24 @@ const rowsWord = (i: RecentImport) => (i.investment ? 'row' : 'transaction') + (
             />
 
             <!-- Computer: every account in one checklist -->
-            <div v-if="step === 'file' && allRows.length" class="hidden gap-3 lg:grid">
-                <p v-if="fileError" class="text-sm text-red-600">{{ fileError }}</p>
-                <div class="overflow-x-auto rounded-2xl border">
-                    <table class="w-full">
-                        <thead class="text-left text-sm text-muted-foreground">
+            <div v-if="step === 'file' && allRows.length" class="hidden gap-4 lg:grid">
+                <p v-if="fileError" class="text-sm text-red-600 dark:text-red-400">{{ fileError }}</p>
+                <Card class="overflow-x-auto">
+                    <table class="data-table">
+                        <thead>
                             <tr>
-                                <th class="px-3 py-2.5 font-medium xl:px-4">Account</th>
-                                <th class="px-3 py-2.5 font-medium xl:px-4">Status</th>
-                                <th class="px-3 py-2.5 font-medium xl:px-4">Last file added</th>
-                                <th class="px-3 py-2.5 font-medium xl:px-4">Added last time</th>
-                                <th class="px-3 py-2.5 font-medium xl:px-4">Records up to</th>
-                                <th class="px-4 py-2.5"><span class="sr-only">Actions</span></th>
+                                <th>Account</th>
+                                <th>Status</th>
+                                <th>Last file added</th>
+                                <th>Added last time</th>
+                                <th>Records up to</th>
+                                <th><span class="sr-only">Actions</span></th>
                             </tr>
                         </thead>
                         <tbody v-for="g in groups" :key="g.name">
                             <tr class="border-t bg-muted/50">
-                                <th colspan="5" scope="rowgroup" class="px-3 py-2 text-left font-semibold xl:px-4">{{ g.name }}</th>
-                                <td class="px-3 py-2 text-right xl:px-4">
+                                <th colspan="5" scope="rowgroup" class="font-semibold">{{ g.name }}</th>
+                                <td class="text-right">
                                     <Button
                                         v-if="g.url"
                                         as-child
@@ -545,19 +547,19 @@ const rowsWord = (i: RecentImport) => (i.investment ? 'row' : 'transaction') + (
                                 </td>
                             </tr>
                             <template v-for="a in g.rows" :key="(a.investment ? 'v' : 'b') + a.id">
-                                <tr class="border-t">
-                                    <td class="py-2 pl-7 pr-3 xl:pl-8 xl:pr-4">{{ a.name }}</td>
-                                    <td class="px-3 py-2 xl:px-4">
+                                <tr>
+                                    <td class="pl-8">{{ a.name }}</td>
+                                    <td>
                                         <span
-                                            class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-sm font-semibold"
+                                            class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold"
                                             :class="STATUS[a.status].look"
                                             >{{ STATUS[a.status].label }}</span
                                         >
                                     </td>
-                                    <td class="whitespace-nowrap px-3 py-2 xl:px-4">
+                                    <td class="whitespace-nowrap">
                                         {{ a.last?.created_at ? dayOf(a.last.created_at) : 'None yet' }}
                                     </td>
-                                    <td class="whitespace-nowrap px-3 py-2 xl:px-4">
+                                    <td class="whitespace-nowrap">
                                         <Link
                                             v-if="a.last?.rows"
                                             :href="linkTo(a.last)"
@@ -566,8 +568,8 @@ const rowsWord = (i: RecentImport) => (i.investment ? 'row' : 'transaction') + (
                                         >
                                         <span v-else-if="a.last" class="text-muted-foreground">Nothing new</span>
                                     </td>
-                                    <td class="whitespace-nowrap px-3 py-2 xl:px-4">{{ a.records_to ? shortDate(a.records_to) : '' }}</td>
-                                    <td class="px-3 py-2 text-right xl:px-4">
+                                    <td class="whitespace-nowrap">{{ a.records_to ? shortDate(a.records_to) : '' }}</td>
+                                    <td class="text-right">
                                         <Button
                                             v-if="a.undo && undoId !== keyOf('a', a.undo)"
                                             size="sm"
@@ -578,7 +580,7 @@ const rowsWord = (i: RecentImport) => (i.investment ? 'row' : 'transaction') + (
                                     </td>
                                 </tr>
                                 <tr v-if="a.undo && undoId === keyOf('a', a.undo)">
-                                    <td colspan="6" class="px-4 pb-3">
+                                    <td colspan="6" class="pb-3">
                                         <div class="flex flex-wrap items-center justify-end gap-2 text-sm">
                                             <span
                                                 >Remove the {{ a.undo.rows }} {{ rowsWord(a.undo) }} that {{ a.undo.file_name }} added to
@@ -592,7 +594,7 @@ const rowsWord = (i: RecentImport) => (i.investment ? 'row' : 'transaction') + (
                             </template>
                         </tbody>
                     </table>
-                </div>
+                </Card>
                 <p class="flex items-center gap-2 text-sm text-muted-foreground">
                     <Lock class="size-4 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />Your banks only see you signing in. This
                     app never asks for a bank password and stores no connection.
@@ -601,17 +603,17 @@ const rowsWord = (i: RecentImport) => (i.investment ? 'row' : 'transaction') + (
 
             <!-- Phone, and small windows: get the files, then choose them -->
             <div v-if="step === 'file'" class="flex flex-col gap-6" :class="allRows.length && 'lg:hidden'">
-                <div class="flex gap-3 rounded-2xl bg-card p-4 md:border">
+                <div class="flex gap-3 rounded-2xl bg-card p-4 md:rounded-lg md:border">
                     <Lock class="mt-0.5 size-5 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
-                    <p>Your banks only see you signing in. This app never asks for a bank password and stores no connection.</p>
+                    <p class="md:text-sm">Your banks only see you signing in. This app never asks for a bank password and stores no connection.</p>
                 </div>
 
                 <section>
-                    <h2 class="text-lg font-bold">1. Get the files</h2>
-                    <p class="mb-3 mt-1 text-muted-foreground">
+                    <h2 class="text-lg font-bold md:text-base md:font-semibold">1. Get the files</h2>
+                    <p class="mb-3 mt-1 text-muted-foreground md:text-sm">
                         Tap a bank. Its own website opens. Sign in as usual and download your transactions as CSV or Excel.
                     </p>
-                    <ul v-if="banks.length" class="divide-y overflow-hidden rounded-2xl bg-card md:border">
+                    <ul v-if="banks.length" class="divide-y overflow-hidden rounded-2xl bg-card md:rounded-lg md:border">
                         <li v-for="b in banks" :key="b.name">
                             <a
                                 :href="b.url"
@@ -633,7 +635,7 @@ const rowsWord = (i: RecentImport) => (i.investment ? 'row' : 'transaction') + (
                                         aria-hidden="true"
                                 /></span>
                                 <span class="min-w-0 flex-1">
-                                    <span class="block font-semibold leading-snug">{{ b.name }}</span>
+                                    <span class="block font-semibold leading-snug md:text-sm">{{ b.name }}</span>
                                     <span class="block text-sm text-muted-foreground">{{ b.accounts.join(', ') }}</span>
                                     <span class="block text-sm text-muted-foreground">{{
                                         b.last_file ? 'Last file added ' + dayOf(b.last_file) : 'No file added yet'
@@ -656,8 +658,8 @@ const rowsWord = (i: RecentImport) => (i.investment ? 'row' : 'transaction') + (
                 </section>
 
                 <section>
-                    <h2 class="text-lg font-bold">2. Choose the files</h2>
-                    <p class="mb-3 mt-1 text-muted-foreground">
+                    <h2 class="text-lg font-bold md:text-base md:font-semibold">2. Choose the files</h2>
+                    <p class="mb-3 mt-1 text-muted-foreground md:text-sm">
                         Pick all the files you downloaded, together. On iPhone they are usually in Files, under Downloads. You check everything before
                         it's added.
                     </p>
@@ -666,14 +668,14 @@ const rowsWord = (i: RecentImport) => (i.investment ? 'row' : 'transaction') + (
                     </p>
                     <template v-else>
                         <label
-                            class="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-primary px-4 font-bold text-primary-foreground focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2"
+                            class="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-primary px-4 font-bold text-primary-foreground focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 md:min-h-9 md:rounded-md md:text-sm md:font-medium"
                             :class="dragging && 'ring-2 ring-ring ring-offset-2 ring-offset-background'"
                         >
                             <FileUp class="size-5" aria-hidden="true" />{{ reading ? 'Reading…' : dragging ? 'Drop them here' : 'Choose files' }}
                             <input type="file" class="sr-only" multiple accept=".csv,.txt,.xls,.xlsx,text/csv" :disabled="reading" @change="choose" />
                         </label>
                         <p class="mt-2 hidden text-center text-sm text-muted-foreground md:block">or drag them from a folder onto this page</p>
-                        <p v-if="fileError" class="mt-2 text-sm text-red-600">{{ fileError }}</p>
+                        <p v-if="fileError" class="mt-2 text-sm text-red-600 dark:text-red-400">{{ fileError }}</p>
                     </template>
                 </section>
             </div>
@@ -724,20 +726,20 @@ const rowsWord = (i: RecentImport) => (i.investment ? 'row' : 'transaction') + (
                         </div>
                     </div>
                     <div class="overflow-x-auto rounded-md border">
-                        <table class="w-full text-sm">
-                            <thead class="bg-muted/50 text-left text-muted-foreground">
+                        <table class="data-table">
+                            <thead>
                                 <tr>
-                                    <th v-for="(h, i) in headers" :key="i" class="whitespace-nowrap px-3 py-2 font-medium">{{ h }}</th>
+                                    <th v-for="(h, i) in headers" :key="i" class="whitespace-nowrap">{{ h }}</th>
                                 </tr>
                             </thead>
-                            <tbody class="divide-y">
+                            <tbody>
                                 <tr v-for="(r, ri) in sample" :key="ri">
-                                    <td v-for="(h, i) in headers" :key="i" class="whitespace-nowrap px-3 py-2">{{ cellText(r[i]) }}</td>
+                                    <td v-for="(h, i) in headers" :key="i" class="whitespace-nowrap">{{ cellText(r[i]) }}</td>
                                 </tr>
                             </tbody>
                         </table>
                     </div>
-                    <p v-if="mappingError" class="text-sm text-red-600">{{ mappingError }}</p>
+                    <p v-if="mappingError" class="text-sm text-red-600 dark:text-red-400">{{ mappingError }}</p>
                     <div class="flex gap-2">
                         <Button variant="outline" @click="step = 'file'">Back</Button>
                         <Button :disabled="!!mappingError || !accountId" @click="preview">Preview</Button>
@@ -812,19 +814,19 @@ const rowsWord = (i: RecentImport) => (i.investment ? 'row' : 'transaction') + (
                             }}<template v-if="newCategories.length > 12">, and {{ newCategories.length - 12 }} more</template>.
                         </li>
                     </ul>
-                    <p v-if="previewError" class="text-sm text-red-600">{{ previewError }}</p>
+                    <p v-if="previewError" class="text-sm text-red-600 dark:text-red-400">{{ previewError }}</p>
 
                     <div class="max-h-[28rem] overflow-auto rounded-md border">
-                        <table class="w-full text-sm">
-                            <thead class="sticky top-0 bg-muted text-left text-muted-foreground">
+                        <table class="data-table">
+                            <thead class="sticky top-0">
                                 <tr>
-                                    <th class="px-3 py-2 font-medium">Date</th>
-                                    <th class="px-3 py-2 font-medium">Payee</th>
-                                    <th class="hidden px-3 py-2 font-medium sm:table-cell">Category</th>
-                                    <th class="px-3 py-2 text-right font-medium">Amount</th>
+                                    <th>Date</th>
+                                    <th>Payee</th>
+                                    <th class="hidden sm:table-cell">Category</th>
+                                    <th class="text-right">Amount</th>
                                 </tr>
                             </thead>
-                            <tbody class="divide-y">
+                            <tbody>
                                 <tr
                                     v-for="(r, i) in rows.slice(0, 300)"
                                     :key="i"
@@ -834,18 +836,18 @@ const rowsWord = (i: RecentImport) => (i.investment ? 'row' : 'transaction') + (
                                             : ''
                                     "
                                 >
-                                    <td class="whitespace-nowrap px-3 py-2">{{ r.date ? shortDate(r.date) : '?' }}</td>
-                                    <td class="px-3 py-2">
+                                    <td class="whitespace-nowrap">{{ r.date ? shortDate(r.date) : '?' }}</td>
+                                    <td>
                                         {{ r.payee || '?' }}
-                                        <span v-if="r.error" class="ml-1 text-xs text-red-600 no-underline">{{ r.error }}</span>
+                                        <span v-if="r.error" class="ml-1 text-xs text-red-600 no-underline dark:text-red-400">{{ r.error }}</span>
                                         <span v-else-if="dup[i]" class="ml-1 text-xs text-amber-700 no-underline dark:text-amber-400"
                                             >already there</span
                                         >
                                         <div class="text-xs text-muted-foreground sm:hidden">{{ categoryLabel(r.category) || 'Uncategorized' }}</div>
                                     </td>
-                                    <td class="hidden px-3 py-2 sm:table-cell">{{ categoryLabel(r.category) || 'Uncategorized' }}</td>
+                                    <td class="hidden sm:table-cell">{{ categoryLabel(r.category) || 'Uncategorized' }}</td>
                                     <td
-                                        class="whitespace-nowrap px-3 py-2 text-right tabular-nums"
+                                        class="whitespace-nowrap text-right tabular-nums"
                                         :class="(r.amount ?? 0) > 0 ? 'text-emerald-700 dark:text-emerald-400' : ''"
                                     >
                                         {{ r.amount === null ? '?' : money(r.amount) }}
@@ -866,12 +868,14 @@ const rowsWord = (i: RecentImport) => (i.investment ? 'row' : 'transaction') + (
 
             <!-- Phone, and small windows: files to undo. The checklist has its own Undo. -->
             <section v-if="imports.length && step === 'file'" :class="allRows.length && 'lg:hidden'">
-                <h2 class="text-lg font-bold">Recent imports</h2>
-                <p class="mb-3 mt-1 text-muted-foreground">Undo takes out everything that file added.</p>
-                <ul class="divide-y overflow-hidden rounded-2xl bg-card md:border">
+                <h2 class="text-lg font-bold md:text-base md:font-semibold">Recent imports</h2>
+                <p class="mb-3 mt-1 text-muted-foreground md:text-sm">Undo takes out everything that file added.</p>
+                <ul class="divide-y overflow-hidden rounded-2xl bg-card md:rounded-lg md:border">
                     <li v-for="i in imports" :key="keyOf('r', i)" class="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5">
                         <div class="min-w-0 flex-1">
-                            <Link :href="linkTo(i)" class="block truncate font-semibold leading-snug hover:underline">{{ i.file_name }}</Link>
+                            <Link :href="linkTo(i)" class="block truncate font-semibold leading-snug hover:underline md:text-sm">{{
+                                i.file_name
+                            }}</Link>
                             <div class="text-sm text-muted-foreground">
                                 {{ i.rows }} into {{ i.account_name
                                 }}<template v-if="i.first_date && i.last_date">
@@ -899,6 +903,6 @@ const rowsWord = (i: RecentImport) => (i.investment ? 'row' : 'transaction') + (
                 :file="investNow?.file ?? null"
                 @saved="dropInvest(investNow)"
             />
-        </div>
+        </PageBody>
     </AppLayout>
 </template>

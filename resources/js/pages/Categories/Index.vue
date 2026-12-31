@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import InputError from '@/components/InputError.vue';
 import NativeSelect from '@/components/NativeSelect.vue';
+import PageBody from '@/components/PageBody.vue';
+import PageHeader from '@/components/PageHeader.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -76,21 +78,18 @@ function destroy() {
 <template>
     <Head title="Categories" />
     <AppLayout :breadcrumbs="[{ title: 'Categories', href: '/categories' }]">
-        <div class="mx-auto flex w-full max-w-4xl flex-col gap-4 p-4">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <h1 class="text-xl font-semibold">Categories</h1>
-                    <p class="text-sm text-muted-foreground">
-                        Main categories and subcategories, like Food and Dining › Groceries. Imports add any that are missing.
-                    </p>
-                </div>
-                <Button @click="startAdd()"><Plus class="size-4" />Add category</Button>
-            </div>
+        <PageBody>
+            <PageHeader title="Categories">
+                Main categories and subcategories, like Food and Dining › Groceries. Imports add any that are missing.
+                <template #actions>
+                    <Button @click="startAdd()"><Plus class="size-4" />Add category</Button>
+                </template>
+            </PageHeader>
 
             <template v-for="(m, i) in categories" :key="m.id">
                 <h2
                     v-if="i === 0 || categories[i - 1].kind !== m.kind"
-                    class="mt-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground"
+                    class="mt-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground md:text-base md:normal-case md:leading-none md:tracking-tight md:text-foreground"
                 >
                     {{ groupTitle[m.kind] ?? m.kind }}
                 </h2>
@@ -99,10 +98,10 @@ function destroy() {
                 </p>
                 <Card>
                     <CardContent class="p-0">
-                        <div class="flex items-center gap-3 px-4 py-3">
+                        <div class="flex items-center gap-3 px-4 py-3 md:py-2">
                             <button
                                 type="button"
-                                class="min-w-0 flex-1 text-left font-semibold"
+                                class="min-w-0 flex-1 text-left font-semibold md:text-sm"
                                 @click="startEdit(m, null, m.kind, m.children.length)"
                             >
                                 {{ m.name }}
@@ -127,7 +126,7 @@ function destroy() {
                     </CardContent>
                 </Card>
             </template>
-        </div>
+        </PageBody>
 
         <Dialog v-model:open="open">
             <DialogContent class="max-h-[90dvh] overflow-y-auto">
@@ -176,7 +175,9 @@ function destroy() {
                     </div>
                 </div>
                 <DialogFooter class="gap-2 sm:justify-between">
-                    <Button v-if="editing && !deleting" type="button" variant="ghost" class="text-red-600" @click="deleting = true">Delete</Button>
+                    <Button v-if="editing && !deleting" type="button" variant="ghost" class="text-red-600 dark:text-red-400" @click="deleting = true"
+                        >Delete</Button
+                    >
                     <span v-else />
                     <Button type="submit" form="cat-form" :disabled="form.processing">Save</Button>
                 </DialogFooter>

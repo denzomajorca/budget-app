@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PageBody from '@/components/PageBody.vue';
+import PageHeader from '@/components/PageHeader.vue';
 import PhoneHome from '@/components/phone/PhoneHome.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -34,7 +36,8 @@ defineProps<{
             :last-updated="lastUpdated"
             :recent-transactions="recentTransactions"
         />
-        <div class="mx-auto hidden w-full max-w-6xl flex-1 flex-col gap-4 p-4 md:flex">
+        <PageBody class="max-md:hidden">
+            <PageHeader title="Dashboard" />
             <div class="grid grid-cols-1 gap-4 md:grid-cols-3 [&>*]:min-w-0">
                 <Card>
                     <CardHeader class="pb-2">
@@ -138,6 +141,6 @@ defineProps<{
                     </CardContent>
                 </Card>
             </div>
-        </div>
+        </PageBody>
     </AppLayout>
 </template>

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import NativeSelect from '@/components/NativeSelect.vue';
+import PageBody from '@/components/PageBody.vue';
+import PageHeader from '@/components/PageHeader.vue';
 import PhoneBudgetSheet from '@/components/phone/PhoneBudgetSheet.vue';
 import PhoneBudgets from '@/components/phone/PhoneBudgets.vue';
 import { Button } from '@/components/ui/button';
@@ -29,7 +31,7 @@ interface Guess {
     frequency: string;
     due_on: string | null;
     amount: number;
-    source: 'plan' | 'history';
+    source: 'history';
 }
 interface Line extends Row {
     parent: string | null;
@@ -315,20 +317,17 @@ const txLink = (categoryId: number) => route('transactions.index', { category: c
 <template>
     <Head title="Budgets" />
     <AppLayout :breadcrumbs="[{ title: 'Budgets', href: '/budgets' }]">
-        <div class="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <div class="max-md:hidden">
-                    <h1 class="text-xl font-semibold">Budgets</h1>
-                    <p class="text-sm text-muted-foreground">
-                        An amount for each subcategory, every month or on its own schedule. Choose which lines to show and put them in your own order.
-                    </p>
-                </div>
-                <div class="flex items-center gap-1 max-md:w-full max-md:justify-between">
-                    <Button variant="outline" size="icon" aria-label="Previous month" @click="shift(-1)"><ChevronLeft class="size-4" /></Button>
-                    <span class="min-w-36 text-center font-medium">{{ label }}</span>
-                    <Button variant="outline" size="icon" aria-label="Next month" @click="shift(1)"><ChevronRight class="size-4" /></Button>
-                </div>
-            </div>
+        <PageBody>
+            <PageHeader title="Budgets" :phone-text="false">
+                An amount for each subcategory, every month or on its own schedule. Choose which lines to show and put them in your own order.
+                <template #actions>
+                    <div class="flex items-center gap-1 max-md:w-full max-md:justify-between">
+                        <Button variant="outline" size="icon" aria-label="Previous month" @click="shift(-1)"><ChevronLeft class="size-4" /></Button>
+                        <span class="min-w-36 text-center font-medium">{{ label }}</span>
+                        <Button variant="outline" size="icon" aria-label="Next month" @click="shift(1)"><ChevronRight class="size-4" /></Button>
+                    </div>
+                </template>
+            </PageHeader>
 
             <div class="hidden gap-4 md:grid md:grid-cols-3">
                 <Card>
@@ -420,7 +419,7 @@ const txLink = (categoryId: number) => route('transactions.index', { category: c
 
             <Card v-else class="overflow-hidden" :class="editing ? '' : 'max-md:hidden'">
                 <div
-                    class="hidden items-center gap-x-4 border-b bg-muted/40 px-4 py-2 text-xs text-muted-foreground sm:grid"
+                    class="hidden items-center gap-x-4 border-b bg-muted/50 px-4 py-2 text-xs font-medium text-muted-foreground sm:grid md:text-sm"
                     :class="editing ? 'grid-cols-[4.5rem_1fr_7rem_7rem_7rem]' : 'grid-cols-[1fr_7rem_7rem_7rem]'"
                 >
                     <span v-if="editing">Show</span>
@@ -557,11 +556,7 @@ const txLink = (categoryId: number) => route('transactions.index', { category: c
                             @submit.prevent="saveOften()"
                         >
                             <p v-if="often.source" class="text-xs text-muted-foreground">
-                                {{
-                                    often.source === 'plan'
-                                        ? 'Filled in from your Expense plan.'
-                                        : 'Our guess from your past payments. Check it and press Save.'
-                                }}
+                                Our guess from your past payments. Check it and press Save.
                             </p>
                             <div class="flex flex-wrap items-end gap-3">
                                 <label class="flex flex-col gap-1">
@@ -658,7 +653,7 @@ const txLink = (categoryId: number) => route('transactions.index', { category: c
                 make one every 2 weeks, quarterly or yearly. Averages are from the three months before
                 {{ label }}. Refunds count against spending. Income and transfers are left out.
             </p>
-        </div>
+        </PageBody>
         <PhoneBudgetSheet
             v-if="often && phoneLine"
             v-model="often"

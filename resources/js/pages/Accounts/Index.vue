@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import InputError from '@/components/InputError.vue';
 import NativeSelect from '@/components/NativeSelect.vue';
+import PageBody from '@/components/PageBody.vue';
+import PageHeader from '@/components/PageHeader.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -90,32 +92,29 @@ function destroy() {
 <template>
     <Head title="Accounts" />
     <AppLayout :breadcrumbs="[{ title: 'Accounts', href: '/accounts' }]">
-        <div class="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <h1 class="text-xl font-semibold">Accounts</h1>
-                    <p class="text-sm text-muted-foreground">
-                        Checking, savings, credit cards and loans, plus your investments. Bank balances update as you add transactions.
-                    </p>
-                </div>
-                <Button @click="startAdd"><Plus class="size-4" />Add account</Button>
-            </div>
+        <PageBody>
+            <PageHeader title="Accounts">
+                Checking, savings, credit cards and loans, plus your investments. Bank balances update as you add transactions.
+                <template #actions>
+                    <Button @click="startAdd"><Plus class="size-4" />Add account</Button>
+                </template>
+            </PageHeader>
 
             <div class="grid gap-4 sm:grid-cols-3">
                 <Card>
-                    <CardHeader class="pb-2"
+                    <CardHeader class="pb-2 md:pb-6"
                         ><CardDescription>You have</CardDescription
                         ><CardTitle class="text-2xl tabular-nums">{{ money(assets) }}</CardTitle></CardHeader
                     >
                 </Card>
                 <Card>
-                    <CardHeader class="pb-2"
+                    <CardHeader class="pb-2 md:pb-6"
                         ><CardDescription>You owe</CardDescription
                         ><CardTitle class="text-2xl tabular-nums">{{ money(-debts) }}</CardTitle></CardHeader
                     >
                 </Card>
                 <Card>
-                    <CardHeader class="pb-2"
+                    <CardHeader class="pb-2 md:pb-6"
                         ><CardDescription>Net worth</CardDescription
                         ><CardTitle class="text-2xl tabular-nums">{{ money(assets + debts) }}</CardTitle></CardHeader
                     >
@@ -139,29 +138,29 @@ function destroy() {
                     ><CardTitle class="text-base">{{ group.title }}</CardTitle></CardHeader
                 >
                 <CardContent class="p-0">
-                    <ul class="divide-y">
-                        <li v-for="a in group.list" :key="a.id" class="flex items-center gap-3 px-6 py-3">
+                    <ul class="divide-y md:border-t">
+                        <li v-for="a in group.list" :key="a.id" class="flex items-center gap-3 px-6 py-3 md:py-2">
                             <button type="button" class="min-w-0 flex-1 text-left" @click="startEdit(a)">
-                                <div class="truncate font-medium max-md:whitespace-normal">{{ a.name }}</div>
-                                <div class="truncate text-sm text-muted-foreground">
+                                <div class="truncate font-medium max-md:whitespace-normal md:text-sm">{{ a.name }}</div>
+                                <div class="truncate text-sm text-muted-foreground md:text-xs">
                                     {{ a.type_label }}<template v-if="a.institution"> · {{ a.institution }}</template>
                                 </div>
                             </button>
                             <div class="text-right">
-                                <div class="font-medium tabular-nums" :class="a.balance < 0 ? 'text-red-600 dark:text-red-400' : ''">
+                                <div class="font-medium tabular-nums md:text-sm" :class="a.balance < 0 ? 'text-red-600 dark:text-red-400' : ''">
                                     {{ money(a.balance) }}
                                 </div>
                                 <Link
                                     :href="route('transactions.index', { account: a.id })"
-                                    class="text-sm text-muted-foreground underline-offset-4 hover:underline"
+                                    class="text-sm text-muted-foreground underline-offset-4 hover:underline md:text-xs"
                                 >
                                     {{ a.transactions_count }} {{ a.transactions_count === 1 ? 'transaction' : 'transactions' }}
                                 </Link>
                                 <template v-if="a.transactions_count">
-                                    <span class="text-sm text-muted-foreground"> · </span>
+                                    <span class="text-sm text-muted-foreground md:text-xs"> · </span>
                                     <Link
                                         :href="route('accounts.check', a.id)"
-                                        class="text-sm text-muted-foreground underline-offset-4 hover:underline"
+                                        class="text-sm text-muted-foreground underline-offset-4 hover:underline md:text-xs"
                                         >Check</Link
                                     >
                                 </template>
@@ -177,25 +176,30 @@ function destroy() {
                     ><CardDescription>Value from the latest statement. Manage these on the Investments page.</CardDescription></CardHeader
                 >
                 <CardContent class="p-0">
-                    <ul class="divide-y">
+                    <ul class="divide-y md:border-t">
                         <li v-for="a in investments" :key="a.id">
-                            <Link :href="route('investments.index', { account: a.id })" class="flex items-center gap-3 px-6 py-3 hover:bg-muted/50">
+                            <Link
+                                :href="route('investments.index', { account: a.id })"
+                                class="flex items-center gap-3 px-6 py-3 hover:bg-muted/50 md:py-2"
+                            >
                                 <div class="min-w-0 flex-1">
-                                    <div class="truncate font-medium max-md:whitespace-normal">{{ a.name }}</div>
-                                    <div class="truncate text-sm text-muted-foreground">
+                                    <div class="truncate font-medium max-md:whitespace-normal md:text-sm">{{ a.name }}</div>
+                                    <div class="truncate text-sm text-muted-foreground md:text-xs">
                                         {{ a.kind_label }}<template v-if="a.institution"> · {{ a.institution }}</template>
                                     </div>
                                 </div>
                                 <div class="text-right">
-                                    <div class="font-medium tabular-nums">{{ a.value === null ? '—' : money(a.value) }}</div>
-                                    <div class="text-sm text-muted-foreground">{{ a.as_of ? 'as of ' + asOf(a.as_of) : 'No balance yet' }}</div>
+                                    <div class="font-medium tabular-nums md:text-sm">{{ a.value === null ? '—' : money(a.value) }}</div>
+                                    <div class="text-sm text-muted-foreground md:text-xs">
+                                        {{ a.as_of ? 'as of ' + asOf(a.as_of) : 'No balance yet' }}
+                                    </div>
                                 </div>
                             </Link>
                         </li>
                     </ul>
                 </CardContent>
             </Card>
-        </div>
+        </PageBody>
 
         <Dialog v-model:open="open">
             <DialogContent class="max-h-[90dvh] overflow-y-auto">
@@ -273,7 +277,12 @@ function destroy() {
                     </div>
                 </div>
                 <DialogFooter class="gap-2 sm:justify-between">
-                    <Button v-if="editing && !confirmDelete" type="button" variant="ghost" class="text-red-600" @click="confirmDelete = true"
+                    <Button
+                        v-if="editing && !confirmDelete"
+                        type="button"
+                        variant="ghost"
+                        class="text-red-600 dark:text-red-400"
+                        @click="confirmDelete = true"
                         >Delete account</Button
                     >
                     <span v-else />

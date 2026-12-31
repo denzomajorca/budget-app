@@ -13,7 +13,7 @@ use Illuminate\Support\Carbon;
  */
 class Budget extends Model
 {
-    /** Same choices as Expense plan bills. */
+    /** How often a budget can repeat. */
     public const FREQUENCIES = PlanItem::FREQUENCIES;
 
     protected $fillable = ['category_id', 'amount', 'frequency', 'due_on'];

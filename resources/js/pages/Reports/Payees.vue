@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import NativeSelect from '@/components/NativeSelect.vue';
+import PageBody from '@/components/PageBody.vue';
+import PageHeader from '@/components/PageHeader.vue';
 import ReportsTabs from '@/components/ReportsTabs.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -32,13 +34,12 @@ const often = computed(() => [...props.rows].sort((a, b) => b.count - a.count).s
 <template>
     <Head title="Payees" />
     <AppLayout :breadcrumbs="[{ title: 'Reports', href: '/reports' }]">
-        <div class="mx-auto flex w-full min-w-0 max-w-6xl flex-1 flex-col gap-4 p-4">
-            <h1 class="text-xl font-semibold">Reports</h1>
-            <ReportsTabs current="payees" />
+        <PageBody>
+            <PageHeader title="Reports"
+                >Who your money went to, {{ shortDate(from) }} to {{ shortDate(to) }}. Refunds count against a payee.</PageHeader
+            >
             <div class="flex flex-wrap items-center justify-between gap-2">
-                <p class="text-sm text-muted-foreground">
-                    Who your money went to, {{ shortDate(from) }} to {{ shortDate(to) }}. Refunds count against a payee.
-                </p>
+                <ReportsTabs current="payees" />
                 <NativeSelect v-model="sel" class="w-auto print:hidden" aria-label="Period" @change="pick">
                     <option v-for="(l, k) in periods" :key="k" :value="k">{{ l }}</option>
                 </NativeSelect>
@@ -72,19 +73,19 @@ const often = computed(() => [...props.rows].sort((a, b) => b.count - a.count).s
                 </Card>
             </div>
 
-            <div class="w-0 min-w-full overflow-x-auto rounded-md border">
-                <table class="w-full text-sm">
-                    <thead class="bg-muted/50 text-left text-muted-foreground">
+            <Card class="w-0 min-w-full overflow-x-auto">
+                <table class="data-table">
+                    <thead>
                         <tr>
-                            <th class="px-3 py-2 font-medium">Payee</th>
-                            <th class="hidden px-3 py-2 text-right font-medium sm:table-cell">Times</th>
-                            <th class="hidden px-3 py-2 text-right font-medium md:table-cell">Average</th>
-                            <th class="px-3 py-2 text-right font-medium">Total</th>
+                            <th>Payee</th>
+                            <th class="hidden text-right sm:table-cell">Times</th>
+                            <th class="hidden text-right md:table-cell">Average</th>
+                            <th class="text-right">Total</th>
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-for="r in shown" :key="r.payee" class="border-t align-top">
-                            <td class="px-3 py-2">
+                        <tr v-for="r in shown" :key="r.payee" class="align-top">
+                            <td>
                                 <Link :href="route('transactions.index', { q: r.payee, from, to })" class="underline-offset-4 hover:underline">{{
                                     r.payee
                                 }}</Link>
@@ -93,17 +94,17 @@ const often = computed(() => [...props.rows].sort((a, b) => b.count - a.count).s
                                     <div class="h-full rounded-full bg-sky-600" :style="{ width: `${(r.total / max) * 100}%` }" />
                                 </div>
                             </td>
-                            <td class="hidden px-3 py-2 text-right tabular-nums sm:table-cell">{{ r.count }}</td>
-                            <td class="hidden px-3 py-2 text-right tabular-nums md:table-cell">{{ dollars(r.average) }}</td>
-                            <td class="px-3 py-2 text-right tabular-nums">
+                            <td class="hidden text-right tabular-nums sm:table-cell">{{ r.count }}</td>
+                            <td class="hidden text-right tabular-nums md:table-cell">{{ dollars(r.average) }}</td>
+                            <td class="text-right tabular-nums">
                                 {{ dollars(r.total) }}
                                 <div class="text-xs text-muted-foreground">{{ percent(total ? r.total / total : null) }}</div>
                             </td>
                         </tr>
                     </tbody>
                 </table>
-            </div>
+            </Card>
             <Button v-if="rows.length > limit" variant="outline" class="w-fit" @click="limit += 50">Show more payees</Button>
-        </div>
+        </PageBody>
     </AppLayout>
 </template>

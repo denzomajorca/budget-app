@@ -231,7 +231,14 @@ class BudgetTest extends TestCase
         $this->assertSame('2026-11-20', $g[$mortgage->id]['due_on']);
         $this->assertSame('1m', $g[$groceries->id]['frequency'], 'uneven shopping stays monthly');
         $this->assertSame('12m', $g[$tax->id]['frequency']);
-        $this->assertSame(['frequency' => '6m', 'due_on' => '2027-01-10', 'amount' => 45000, 'source' => 'plan'], $g[$ins->id]);
+        $this->assertArrayNotHasKey($ins->id, $g, 'saved Expense plan bills are no longer used');
+    }
+
+    public function test_the_old_expense_plan_address_goes_to_budgets_and_keeps_what_was_saved()
+    {
+        PlanItem::create(['group' => 'flex', 'name' => 'Groceries', 'amount' => 65000]);
+        $this->get('/plan')->assertRedirect('/budgets');
+        $this->assertSame(1, PlanItem::count());
     }
 
     public function test_budget_report_compares_each_month_with_what_it_expected()

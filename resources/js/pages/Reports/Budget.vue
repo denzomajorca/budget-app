@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import MonthBars from '@/components/MonthBars.vue';
+import PageBody from '@/components/PageBody.vue';
+import PageHeader from '@/components/PageHeader.vue';
 import ReportsTabs from '@/components/ReportsTabs.vue';
-import SpanPicker from '@/components/SpanPicker.vue';
+import Segmented from '@/components/Segmented.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -33,7 +35,7 @@ const pick = (y: number | string) => router.get(route('reports.budget'), { year:
 const showHidden = ref(false);
 const shown = computed(() => props.lines.filter((l) => showHidden.value || !l.hidden));
 const left = computed(() => props.totals.budget - props.totals.spent);
-const tone = (v: number) => (v >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600');
+const tone = (v: number) => (v >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400');
 // Each month against what that month expected (three payments in some months, a yearly bill only when due).
 const monthBudget = (l: Line, i: number) =>
     l.spent[i] > l.budgets[i]
@@ -48,12 +50,11 @@ const monthBudget = (l: Line, i: number) =>
 <template>
     <Head title="Budget vs actual" />
     <AppLayout :breadcrumbs="[{ title: 'Reports', href: '/reports' }]">
-        <div class="mx-auto flex w-full min-w-0 max-w-6xl flex-1 flex-col gap-4 p-4">
-            <h1 class="text-xl font-semibold">Reports</h1>
-            <ReportsTabs current="budget" />
+        <PageBody>
+            <PageHeader title="Reports">How each budget line did, month by month. Only lines with a budget are counted.</PageHeader>
             <div class="flex flex-wrap items-center justify-between gap-2">
-                <p class="text-sm text-muted-foreground">How each budget line did, month by month. Only lines with a budget are counted.</p>
-                <SpanPicker label="Year" :value="year" :options="years.map((y) => ({ value: y, label: String(y) }))" @pick="pick" />
+                <ReportsTabs current="budget" />
+                <Segmented label="Year" :value="year" :options="years.map((y) => ({ value: y, label: String(y) }))" @pick="pick" />
             </div>
 
             <Card v-if="!has_budgets">
@@ -111,34 +112,34 @@ const monthBudget = (l: Line, i: number) =>
                 </Card>
 
                 <div class="flex items-center justify-between gap-2">
-                    <h2 class="font-medium">
+                    <h2 class="font-medium md:font-semibold md:leading-none md:tracking-tight">
                         By budget line <span class="text-sm font-normal text-muted-foreground">(most over budget first)</span>
                     </h2>
                     <Button v-if="lines.some((l) => l.hidden)" variant="ghost" size="sm" @click="showHidden = !showHidden">
                         {{ showHidden ? 'Hide' : 'Show' }} lines hidden on Budgets
                     </Button>
                 </div>
-                <div class="w-0 min-w-full overflow-x-auto rounded-md border">
-                    <table class="w-full text-sm">
-                        <thead class="bg-muted/50 text-left text-muted-foreground">
+                <Card class="w-0 min-w-full overflow-x-auto">
+                    <table class="data-table">
+                        <thead>
                             <tr>
-                                <th class="px-3 py-2 font-medium">Line</th>
-                                <th class="hidden px-3 py-2 font-medium md:table-cell">Each month</th>
-                                <th class="px-3 py-2 text-right font-medium">Budget</th>
-                                <th class="px-3 py-2 text-right font-medium">Spent</th>
-                                <th class="px-3 py-2 text-right font-medium">Left</th>
+                                <th>Line</th>
+                                <th class="hidden md:table-cell">Each month</th>
+                                <th class="text-right">Budget</th>
+                                <th class="text-right">Spent</th>
+                                <th class="text-right">Left</th>
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="l in shown" :key="l.category_id" class="border-t align-top">
-                                <td class="px-3 py-2">
+                            <tr v-for="l in shown" :key="l.category_id" class="align-top">
+                                <td>
                                     {{ l.name }}
                                     <div class="text-xs text-muted-foreground">
                                         {{ dollars(l.monthly) }} a month<template v-if="new Set(l.budgets).size > 1"> on average</template
                                         ><template v-if="l.over"> · over in {{ l.over }} of {{ months.length }}</template>
                                     </div>
                                 </td>
-                                <td class="hidden px-3 py-2 md:table-cell">
+                                <td class="hidden md:table-cell">
                                     <span class="flex gap-0.5 pt-1">
                                         <span
                                             v-for="(s, i) in l.spent"
@@ -149,22 +150,22 @@ const monthBudget = (l: Line, i: number) =>
                                         />
                                     </span>
                                 </td>
-                                <td class="px-3 py-2 text-right tabular-nums">{{ dollars(l.budget) }}</td>
-                                <td class="px-3 py-2 text-right tabular-nums">{{ dollars(l.total) }}</td>
-                                <td class="px-3 py-2 text-right tabular-nums" :class="tone(l.budget - l.total)">
+                                <td class="text-right tabular-nums">{{ dollars(l.budget) }}</td>
+                                <td class="text-right tabular-nums">{{ dollars(l.total) }}</td>
+                                <td class="text-right tabular-nums" :class="tone(l.budget - l.total)">
                                     {{ signedDollars(l.budget - l.total) }}
                                 </td>
                             </tr>
                         </tbody>
                     </table>
-                </div>
-                <p class="text-xs text-muted-foreground">
+                </Card>
+                <p class="text-xs text-muted-foreground md:text-sm">
                     Squares: green under 90% of the month’s budget, yellow close to it, red over. Budgets use today’s amounts for every month.
                 </p>
             </template>
             <Card v-else>
                 <CardContent class="p-6 text-sm text-muted-foreground">No months to show for {{ year }} yet.</CardContent>
             </Card>
-        </div>
+        </PageBody>
     </AppLayout>
 </template>

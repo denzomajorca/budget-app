@@ -2,14 +2,13 @@
 
 namespace App\Support;
 
-use App\Models\PlanItem;
 use App\Models\Transaction;
 use Illuminate\Support\Carbon;
 
 /**
  * A first guess at how often each spending category is paid, to fill in the
- * "How often" form: the matching bill in the Expense plan when there is one,
- * otherwise the gaps between payments over the last 13 months.
+ * "How often" form
+ * from the gaps between payments over the last 13 months.
  */
 class BudgetGuess
 {
@@ -63,12 +62,6 @@ class BudgetGuess
                 'amount' => $best === '1m' ? (int) round($days->sum() / 13) : (int) $days->last(),
                 'source' => 'history',
             ];
-        }
-
-        foreach (PlanItem::where('group', 'bill')->whereNotNull('category_id')->whereNotNull('next_due')->get() as $p) {
-            if ($p->frequencyKey()) {
-                $out[$p->category_id] = ['frequency' => $p->frequencyKey(), 'due_on' => $p->next_due->toDateString(), 'amount' => $p->amount, 'source' => 'plan'];
-            }
         }
 
         return $out;

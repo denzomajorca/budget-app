@@ -2,6 +2,9 @@
 import InputError from '@/components/InputError.vue';
 import InvestmentImportDialog from '@/components/InvestmentImportDialog.vue';
 import NativeSelect from '@/components/NativeSelect.vue';
+import PageBody from '@/components/PageBody.vue';
+import PageHeader from '@/components/PageHeader.vue';
+import Segmented from '@/components/Segmented.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -181,8 +184,8 @@ watch(tab, (v) => {
 });
 
 // Chart: account value against starting value plus money put in.
-const W = computed(() => (narrow.value ? 360 : 640));
-const H = computed(() => (narrow.value ? 240 : 220));
+const W = computed(() => (narrow.value ? 360 : 720));
+const H = computed(() => (narrow.value ? 240 : 250));
 const pad = computed(() => ({ l: narrow.value ? 46 : 56, r: 12, t: 12, b: 24 }));
 const scale = computed(() => {
     const all = props.chart.flatMap((p) => [p.value, p.basis]);
@@ -382,19 +385,18 @@ const has401k = computed(() => flowIn.value.employee !== 0 || flowIn.value.emplo
 <template>
     <Head title="Investments" />
     <AppLayout :breadcrumbs="[{ title: 'Investments', href: '/investments' }]">
-        <div class="mx-auto flex w-full min-w-0 max-w-6xl flex-1 flex-col gap-4 p-4">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <h1 class="text-xl font-semibold">Investments</h1>
-                <div v-if="accounts.length" class="flex flex-wrap gap-2">
+        <PageBody>
+            <PageHeader title="Investments">
+                <template v-if="accounts.length" #actions>
                     <Button @click="importOpen = true"><FileUp class="size-4" /> Import file</Button>
                     <Button variant="outline" @click="addBalance()"><Plus class="size-4" /> Statement balance</Button>
                     <Button variant="outline" @click="addAccount()"><Plus class="size-4" /> Account</Button>
-                </div>
-            </div>
+                </template>
+            </PageHeader>
 
             <Card v-if="!accounts.length">
                 <CardHeader>
-                    <CardTitle>Track your 401(k) and other investments</CardTitle>
+                    <CardTitle class="text-base">Track your 401(k) and other investments</CardTitle>
                     <CardDescription
                         >Add each investment account, then import its files or type a balance from a statement. You’ll see what you put in, what your
                         employer added, how much the markets added on top, and what each account holds.</CardDescription
@@ -412,46 +414,43 @@ const has401k = computed(() => flowIn.value.employee !== 0 || flowIn.value.emplo
             </Card>
 
             <template v-else>
-                <div class="flex flex-wrap items-center gap-2">
-                    <NativeSelect v-model="accountPick" class="w-auto min-w-0 max-w-full" aria-label="Account" @change="go({ account: accountPick })">
-                        <option :value="null">All accounts</option>
-                        <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
-                    </NativeSelect>
-                    <Button v-if="selectedAccount" variant="ghost" size="sm" @click="editAccount(selectedAccount)"
-                        ><Pencil class="size-4" /> Edit account</Button
-                    >
-                    <div class="inline-flex flex-wrap rounded-md border p-0.5 text-sm" role="group" aria-label="Timeframe">
-                        <button
-                            v-for="(l, k) in timeframes"
-                            :key="k"
-                            type="button"
-                            class="rounded px-3 py-1.5"
-                            :class="filters.tf === k ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'"
-                            :aria-pressed="filters.tf === k"
-                            @click="go({ tf: k })"
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <Segmented
+                        tabs
+                        label="Investments view"
+                        :value="tab"
+                        :options="[
+                            { value: 'performance', label: 'Performance' },
+                            { value: 'activity', label: 'Contributions' },
+                            { value: 'holdings', label: 'Holdings' },
+                        ]"
+                        @pick="tab = $event as typeof tab"
+                    />
+                    <div class="flex flex-wrap items-center gap-2">
+                        <NativeSelect
+                            v-model="accountPick"
+                            class="w-auto min-w-0 max-w-full"
+                            aria-label="Account"
+                            @change="go({ account: accountPick })"
                         >
-                            {{ narrow ? { ytd: 'YTD', '1y': '1 year', '3y': '3 years', all: 'All' }[k] : l }}
-                        </button>
+                            <option :value="null">All accounts</option>
+                            <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
+                        </NativeSelect>
+                        <Button v-if="selectedAccount" variant="ghost" size="sm" @click="editAccount(selectedAccount)"
+                            ><Pencil class="size-4" /> Edit account</Button
+                        >
+                        <Segmented
+                            label="Timeframe"
+                            :value="filters.tf"
+                            :options="
+                                Object.entries(timeframes).map(([k, l]) => ({
+                                    value: k,
+                                    label: narrow ? ({ ytd: 'YTD', '1y': '1 year', '3y': '3 years', all: 'All' }[k] ?? l) : l,
+                                }))
+                            "
+                            @pick="go({ tf: String($event) })"
+                        />
                     </div>
-                </div>
-
-                <div class="inline-flex w-fit max-w-full flex-wrap rounded-md border p-0.5 text-sm" role="tablist" aria-label="Investments view">
-                    <button
-                        v-for="[k, l] in [
-                            ['performance', 'Performance'],
-                            ['activity', 'Contributions'],
-                            ['holdings', 'Holdings'],
-                        ] as const"
-                        :key="k"
-                        type="button"
-                        role="tab"
-                        :aria-selected="tab === k"
-                        class="rounded px-3 py-1.5"
-                        :class="tab === k ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'"
-                        @click="tab = k"
-                    >
-                        {{ l }}
-                    </button>
                 </div>
 
                 <!-- Performance -->
@@ -483,7 +482,11 @@ const has401k = computed(() => flowIn.value.employee !== 0 || flowIn.value.emplo
                                 <CardTitle
                                     class="text-2xl tabular-nums"
                                     :class="
-                                        summary.gain === null ? '' : summary.gain >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600'
+                                        summary.gain === null
+                                            ? ''
+                                            : summary.gain >= 0
+                                              ? 'text-emerald-700 dark:text-emerald-400'
+                                              : 'text-red-600 dark:text-red-400'
                                     "
                                 >
                                     {{ summary.gain !== null ? signed0(summary.gain) : '—' }}
@@ -546,21 +549,21 @@ const has401k = computed(() => flowIn.value.employee !== 0 || flowIn.value.emplo
                         </CardContent>
                     </Card>
 
-                    <div class="w-0 min-w-full overflow-x-auto rounded-md border">
-                        <table class="w-full text-sm">
-                            <thead class="bg-muted/50 text-left text-muted-foreground">
+                    <Card class="w-0 min-w-full overflow-x-auto">
+                        <table class="data-table">
+                            <thead>
                                 <tr>
-                                    <th class="px-3 py-2 font-medium">Account</th>
-                                    <th class="hidden px-3 py-2 text-right font-medium sm:table-cell">Start</th>
-                                    <th class="hidden px-3 py-2 text-right font-medium sm:table-cell">Put in</th>
-                                    <th class="px-3 py-2 text-right font-medium">Growth</th>
-                                    <th class="px-3 py-2 text-right font-medium">Return</th>
-                                    <th class="px-3 py-2 text-right font-medium">Now</th>
+                                    <th>Account</th>
+                                    <th class="hidden text-right sm:table-cell">Start</th>
+                                    <th class="hidden text-right sm:table-cell">Put in</th>
+                                    <th class="text-right">Growth</th>
+                                    <th class="text-right">Return</th>
+                                    <th class="text-right">Now</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                <tr v-for="r in rows" :key="r.id" class="border-t align-top">
-                                    <td class="px-3 py-2">
+                                <tr v-for="r in rows" :key="r.id" class="align-top">
+                                    <td>
                                         <button
                                             type="button"
                                             class="text-left font-medium underline-offset-4 hover:underline"
@@ -586,22 +589,28 @@ const has401k = computed(() => flowIn.value.employee !== 0 || flowIn.value.emplo
                                             Loan still owed {{ money(r.loan.amount) }} ({{ shortDate(r.loan.date) }})
                                         </div>
                                     </td>
-                                    <td class="hidden px-3 py-2 text-right tabular-nums sm:table-cell">{{ r.start !== null ? m0(r.start) : '' }}</td>
-                                    <td class="hidden px-3 py-2 text-right tabular-nums sm:table-cell">
+                                    <td class="hidden text-right tabular-nums sm:table-cell">{{ r.start !== null ? m0(r.start) : '' }}</td>
+                                    <td class="hidden text-right tabular-nums sm:table-cell">
                                         {{ r.put_in !== null ? m0(r.put_in) : '' }}
                                     </td>
                                     <td
-                                        class="px-3 py-2 text-right tabular-nums"
-                                        :class="r.gain === null ? '' : r.gain >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600'"
+                                        class="text-right tabular-nums"
+                                        :class="
+                                            r.gain === null
+                                                ? ''
+                                                : r.gain >= 0
+                                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                                  : 'text-red-600 dark:text-red-400'
+                                        "
                                     >
                                         {{ r.gain !== null ? signed0(r.gain) : '—' }}
                                     </td>
-                                    <td class="px-3 py-2 text-right tabular-nums">{{ pct(r.return) }}</td>
-                                    <td class="px-3 py-2 text-right tabular-nums">{{ r.value !== null ? m0(r.value) : '—' }}</td>
+                                    <td class="text-right tabular-nums">{{ pct(r.return) }}</td>
+                                    <td class="text-right tabular-nums">{{ r.value !== null ? m0(r.value) : '—' }}</td>
                                 </tr>
                             </tbody>
                         </table>
-                    </div>
+                    </Card>
 
                     <Card>
                         <CardHeader class="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-2">
@@ -633,7 +642,7 @@ const has401k = computed(() => flowIn.value.employee !== 0 || flowIn.value.emplo
                             </ul>
                         </CardContent>
                     </Card>
-                    <p class="text-xs text-muted-foreground">
+                    <p class="text-xs text-muted-foreground md:text-sm">
                         Growth is the change in value minus the money you put in. Return divides it by the starting value plus half of what you added
                         along the way. Loan repayments count as money you put in.
                     </p>
@@ -693,7 +702,7 @@ const has401k = computed(() => flowIn.value.employee !== 0 || flowIn.value.emplo
                             </Card>
                         </template>
                     </div>
-                    <p v-if="activity.first" class="-mt-2 text-sm text-muted-foreground">
+                    <p v-if="activity.first" class="text-sm text-muted-foreground">
                         {{ timeframe.label }}: {{ shortDate(activity.first) }} to {{ shortDate(activity.last!) }}
                     </p>
 
@@ -708,34 +717,34 @@ const has401k = computed(() => flowIn.value.employee !== 0 || flowIn.value.emplo
                         </CardHeader>
                         <CardContent class="p-0">
                             <div class="w-0 min-w-full overflow-x-auto">
-                                <table class="w-full text-sm">
-                                    <thead class="border-y bg-muted/50 text-left text-muted-foreground">
+                                <table class="data-table data-table-inset border-t">
+                                    <thead>
                                         <tr>
-                                            <th class="px-3 py-2 font-medium">Fund</th>
-                                            <th class="hidden px-3 py-2 text-right font-medium sm:table-cell">Shares bought</th>
-                                            <th class="hidden px-3 py-2 text-right font-medium sm:table-cell">Avg price</th>
-                                            <th class="px-3 py-2 text-right font-medium">Latest price</th>
-                                            <th class="px-3 py-2 text-right font-medium">Worth now</th>
-                                            <th class="px-3 py-2 text-right font-medium">Gain</th>
+                                            <th>Fund</th>
+                                            <th class="hidden text-right sm:table-cell">Shares bought</th>
+                                            <th class="hidden text-right sm:table-cell">Avg price</th>
+                                            <th class="text-right">Latest price</th>
+                                            <th class="text-right">Worth now</th>
+                                            <th class="text-right">Gain</th>
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        <tr v-for="f in activity.funds" :key="f.name" class="border-t align-top">
-                                            <td class="px-3 py-2">
+                                        <tr v-for="f in activity.funds" :key="f.name" class="align-top">
+                                            <td>
                                                 {{ f.name }}
                                                 <div class="text-xs text-muted-foreground">
                                                     price {{ pct(f.price_change) }} since {{ shortDate(f.first_date) }}
                                                 </div>
                                             </td>
-                                            <td class="hidden px-3 py-2 text-right tabular-nums sm:table-cell">{{ f.units.toFixed(2) }}</td>
-                                            <td class="hidden px-3 py-2 text-right tabular-nums sm:table-cell">
+                                            <td class="hidden text-right tabular-nums sm:table-cell">{{ f.units.toFixed(2) }}</td>
+                                            <td class="hidden text-right tabular-nums sm:table-cell">
                                                 {{ f.avg_price !== null ? money(Math.round(f.avg_price * 100)) : '' }}
                                             </td>
-                                            <td class="px-3 py-2 text-right tabular-nums">{{ money(Math.round(f.last_price * 100)) }}</td>
-                                            <td class="px-3 py-2 text-right tabular-nums">{{ m0(f.value) }}</td>
+                                            <td class="text-right tabular-nums">{{ money(Math.round(f.last_price * 100)) }}</td>
+                                            <td class="text-right tabular-nums">{{ m0(f.value) }}</td>
                                             <td
-                                                class="px-3 py-2 text-right tabular-nums"
-                                                :class="f.gain >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600'"
+                                                class="text-right tabular-nums"
+                                                :class="f.gain >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'"
                                             >
                                                 {{ signed0(f.gain) }}
                                             </td>
@@ -746,40 +755,40 @@ const has401k = computed(() => flowIn.value.employee !== 0 || flowIn.value.emplo
                         </CardContent>
                     </Card>
 
-                    <div v-if="activity.months.length" class="w-0 min-w-full overflow-x-auto rounded-md border">
-                        <table class="w-full text-sm">
-                            <thead class="bg-muted/50 text-left text-muted-foreground">
+                    <Card v-if="activity.months.length" class="w-0 min-w-full overflow-x-auto">
+                        <table class="data-table">
+                            <thead>
                                 <tr>
-                                    <th class="px-3 py-2 font-medium">Month</th>
+                                    <th>Month</th>
                                     <template v-if="has401k">
-                                        <th class="px-3 py-2 text-right font-medium">You</th>
-                                        <th class="px-3 py-2 text-right font-medium">Employer</th>
-                                        <th class="px-3 py-2 text-right font-medium">Loan</th>
+                                        <th class="text-right">You</th>
+                                        <th class="text-right">Employer</th>
+                                        <th class="text-right">Loan</th>
                                     </template>
                                     <template v-else>
-                                        <th class="px-3 py-2 text-right font-medium">Deposits</th>
-                                        <th class="px-3 py-2 text-right font-medium">Withdrawals</th>
-                                        <th class="px-3 py-2 text-right font-medium">Dividends</th>
+                                        <th class="text-right">Deposits</th>
+                                        <th class="text-right">Withdrawals</th>
+                                        <th class="text-right">Dividends</th>
                                     </template>
                                 </tr>
                             </thead>
                             <tbody>
-                                <tr v-for="m in activity.months" :key="m.month" class="border-t">
-                                    <td class="px-3 py-2">{{ monthLabel(m.month) }}</td>
+                                <tr v-for="m in activity.months" :key="m.month">
+                                    <td>{{ monthLabel(m.month) }}</td>
                                     <template v-if="has401k">
-                                        <td class="px-3 py-2 text-right tabular-nums">{{ money(m.employee) }}</td>
-                                        <td class="px-3 py-2 text-right tabular-nums">{{ money(m.employer) }}</td>
-                                        <td class="px-3 py-2 text-right tabular-nums">{{ money(m.loan_repayment) }}</td>
+                                        <td class="text-right tabular-nums">{{ money(m.employee) }}</td>
+                                        <td class="text-right tabular-nums">{{ money(m.employer) }}</td>
+                                        <td class="text-right tabular-nums">{{ money(m.loan_repayment) }}</td>
                                     </template>
                                     <template v-else>
-                                        <td class="px-3 py-2 text-right tabular-nums">{{ money(m.deposit) }}</td>
-                                        <td class="px-3 py-2 text-right tabular-nums">{{ money(-m.out) }}</td>
-                                        <td class="px-3 py-2 text-right tabular-nums">{{ money(m.earnings) }}</td>
+                                        <td class="text-right tabular-nums">{{ money(m.deposit) }}</td>
+                                        <td class="text-right tabular-nums">{{ money(-m.out) }}</td>
+                                        <td class="text-right tabular-nums">{{ money(m.earnings) }}</td>
                                     </template>
                                 </tr>
                             </tbody>
                         </table>
-                    </div>
+                    </Card>
 
                     <Card>
                         <CardHeader class="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-2">
@@ -915,7 +924,7 @@ const has401k = computed(() => flowIn.value.employee !== 0 || flowIn.value.emplo
                                     <CardDescription>{{ m0(h.total) }} as of {{ shortDate(h.as_of) }}</CardDescription>
                                 </div>
                             </CardHeader>
-                            <CardContent>
+                            <CardContent class="pb-0">
                                 <div class="mb-4 grid gap-2 rounded-md border p-3">
                                     <div class="flex flex-wrap items-baseline justify-between gap-2 text-sm">
                                         <span
@@ -969,7 +978,7 @@ const has401k = computed(() => flowIn.value.employee !== 0 || flowIn.value.emplo
                                             :id="`tg-${h.id}`"
                                             v-model="targetInput[h.id]"
                                             inputmode="numeric"
-                                            class="h-8 w-20"
+                                            class="h-8 w-20 md:h-8"
                                             :placeholder="targetOf(h.id) !== null ? String(targetOf(h.id)) : '65'"
                                         />
                                         <span>%</span>
@@ -988,20 +997,20 @@ const has401k = computed(() => flowIn.value.employee !== 0 || flowIn.value.emplo
                                         :title="r.name"
                                     />
                                 </div>
-                                <div class="mt-3 w-0 min-w-full overflow-x-auto">
-                                    <table class="w-full text-sm">
-                                        <thead class="text-left text-muted-foreground">
+                                <div class="-mx-6 mt-4 overflow-x-auto">
+                                    <table class="data-table data-table-inset border-t">
+                                        <thead>
                                             <tr>
-                                                <th class="py-1.5 pr-3 font-medium">Holding</th>
-                                                <th class="hidden px-3 py-1.5 text-right font-medium sm:table-cell">Shares</th>
-                                                <th class="hidden px-3 py-1.5 text-right font-medium sm:table-cell">Price</th>
-                                                <th class="px-3 py-1.5 text-right font-medium">Value</th>
-                                                <th class="py-1.5 pl-3 text-right font-medium">Share</th>
+                                                <th class="pr-3">Holding</th>
+                                                <th class="hidden text-right sm:table-cell">Shares</th>
+                                                <th class="hidden text-right sm:table-cell">Price</th>
+                                                <th class="text-right">Value</th>
+                                                <th class="pl-3 text-right">Share</th>
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            <tr v-for="(r, i) in h.rows" :key="r.id" class="border-t align-top">
-                                                <td class="py-1.5 pr-3">
+                                            <tr v-for="(r, i) in h.rows" :key="r.id" class="align-top">
+                                                <td class="pr-3">
                                                     <span class="flex items-start gap-2"
                                                         ><span
                                                             class="mt-1.5 size-2.5 shrink-0 rounded-full"
@@ -1011,11 +1020,15 @@ const has401k = computed(() => flowIn.value.employee !== 0 || flowIn.value.emplo
                                                             }}<span
                                                                 v-if="r.cost"
                                                                 class="block text-xs"
-                                                                :class="r.value >= r.cost ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600'"
+                                                                :class="
+                                                                    r.value >= r.cost
+                                                                        ? 'text-emerald-700 dark:text-emerald-400'
+                                                                        : 'text-red-600 dark:text-red-400'
+                                                                "
                                                                 >{{ signed0(r.value - r.cost) }} on {{ m0(r.cost) }} paid</span
                                                             ><span class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
                                                                 ><select
-                                                                    class="h-7 rounded border bg-background px-1.5 py-0 text-xs"
+                                                                    class="h-7 rounded border bg-background px-1.5 py-0 text-xs md:h-8 md:rounded-md md:text-sm"
                                                                     :aria-label="`What ${r.name} invests in`"
                                                                     :value="r.asset_class"
                                                                     @change="setClass(r.key, ($event.target as HTMLSelectElement).value)"
@@ -1025,7 +1038,7 @@ const has401k = computed(() => flowIn.value.employee !== 0 || flowIn.value.emplo
                                                                     </option></select
                                                                 ><template v-if="r.asset_class === 'mixed'"
                                                                     ><input
-                                                                        class="h-7 w-12 rounded border bg-background px-1.5 text-xs"
+                                                                        class="h-7 w-12 rounded border bg-background px-1.5 text-xs md:h-8 md:rounded-md md:text-sm"
                                                                         inputmode="numeric"
                                                                         :aria-label="`Percent of ${r.name} in stocks`"
                                                                         :value="r.stock_share"
@@ -1042,14 +1055,14 @@ const has401k = computed(() => flowIn.value.employee !== 0 || flowIn.value.emplo
                                                         ></span
                                                     >
                                                 </td>
-                                                <td class="hidden px-3 py-1.5 text-right tabular-nums sm:table-cell">
+                                                <td class="hidden text-right tabular-nums sm:table-cell">
                                                     {{ r.quantity?.toFixed(3) ?? '' }}
                                                 </td>
-                                                <td class="hidden px-3 py-1.5 text-right tabular-nums sm:table-cell">
+                                                <td class="hidden text-right tabular-nums sm:table-cell">
                                                     {{ r.price ? money(Math.round(r.price * 100)) : '' }}
                                                 </td>
-                                                <td class="px-3 py-1.5 text-right tabular-nums">{{ m0(r.value) }}</td>
-                                                <td class="py-1.5 pl-3 text-right tabular-nums">{{ share(r.share) }}</td>
+                                                <td class="text-right tabular-nums">{{ m0(r.value) }}</td>
+                                                <td class="pl-3 text-right tabular-nums">{{ share(r.share) }}</td>
                                             </tr>
                                         </tbody>
                                     </table>
@@ -1063,7 +1076,7 @@ const has401k = computed(() => flowIn.value.employee !== 0 || flowIn.value.emplo
                     </template>
                 </template>
             </template>
-        </div>
+        </PageBody>
 
         <InvestmentImportDialog v-model:open="importOpen" :accounts="accounts" :account-id="filters.account" :kind-labels="activityKinds" />
 
@@ -1111,7 +1124,12 @@ const has401k = computed(() => flowIn.value.employee !== 0 || flowIn.value.emplo
                     </div>
                 </div>
                 <DialogFooter class="gap-2 sm:justify-between">
-                    <Button v-if="acctEditing && !confirmDelete" type="button" variant="ghost" class="text-red-600" @click="confirmDelete = true"
+                    <Button
+                        v-if="acctEditing && !confirmDelete"
+                        type="button"
+                        variant="ghost"
+                        class="text-red-600 dark:text-red-400"
+                        @click="confirmDelete = true"
                         >Delete</Button
                     >
                     <span v-else />

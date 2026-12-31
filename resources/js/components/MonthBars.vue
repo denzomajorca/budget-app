@@ -16,7 +16,7 @@ const props = defineProps<{
 
 const narrow = useMediaQuery('(max-width: 640px)');
 const W = computed(() => (narrow.value ? 360 : 720));
-const H = computed(() => (narrow.value ? 220 : 240));
+const H = computed(() => (narrow.value ? 220 : 250));
 const pad = computed(() => ({ l: narrow.value ? 44 : 52, r: 6, t: 10, b: 22 }));
 const all = computed(() => props.bars.flatMap((b) => b.values).concat(props.line?.values ?? []));
 const scale = computed(() => niceScale(Math.min(...all.value, 0), Math.max(...all.value, 1)));
