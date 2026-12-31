@@ -20,7 +20,7 @@ import { FileText } from 'lucide-vue-next';
 import { computed, onMounted, reactive, ref } from 'vue';
 
 const props = defineProps<{ accounts: MatchAccount[]; files: File[] }>();
-const emit = defineEmits<{ single: [file: File]; cancel: [] }>();
+const emit = defineEmits<{ single: [file: File, accountId: number | null]; cancel: [] }>();
 
 interface Item {
     file: File;
@@ -208,6 +208,29 @@ function choose(it: Item, v: string | number | null) {
 }
 
 const chosen = computed(() => items.filter((it) => it.include && it.accountId && !problem(it)));
+/**
+ * Another account that this file plainly looks more like: it already has some
+ * of these rows, or pays far more of these payees than the one picked.
+ */
+function looksLike(it: Item): { name: string; id: number; why: string } | null {
+    if (!it.accountId || !it.counts) return null;
+    const n = good(it).length;
+    const mine = { exact: it.counts.exact[it.accountId] ?? 0, familiar: it.counts.familiar[it.accountId] ?? 0 };
+    let best: { name: string; id: number; why: string; score: number } | null = null;
+    for (const a of props.accounts) {
+        if (a.id === it.accountId) continue;
+        const exact = it.counts.exact[a.id] ?? 0;
+        const familiar = it.counts.familiar[a.id] ?? 0;
+        if (exact >= 3 && exact > 2 * mine.exact) {
+            const score = 1000 + exact;
+            if (!best || score > best.score) best = { name: a.name, id: a.id, score, why: `${exact} of its rows are already in ${a.name}` };
+        } else if (familiar >= Math.max(3, n * 0.3) && familiar >= 2 * mine.familiar + 2) {
+            if (!best || familiar > best.score)
+                best = { name: a.name, id: a.id, score: familiar, why: `${familiar} of its ${n} payees are ones ${a.name} pays, against ${mine.familiar} for the account picked` };
+        }
+    }
+    return best;
+}
 const waiting = computed(() => chosen.value.reduce((s, it) => s + unanswered(it), 0));
 const total = computed(() => chosen.value.reduce((s, it) => s + fresh(it), 0));
 const shared = computed(() => {
@@ -268,7 +291,7 @@ function commit() {
                             </div>
                             <template v-if="problem(it)">
                                 <p class="text-sm text-red-600">{{ problem(it) }}.</p>
-                                <Button v-if="!it.readError" variant="link" class="h-auto p-0 text-sm" @click="emit('single', it.file)"
+                                <Button v-if="!it.readError" variant="link" class="h-auto p-0 text-sm" @click="emit('single', it.file, it.accountId)"
                                     >Set up this file on its own</Button
                                 >
                             </template>
@@ -281,6 +304,15 @@ function commit() {
                                     <span class="font-medium">{{ fresh(it) }} new</span
                                     ><template v-if="already(it) && !includeDuplicates">, {{ already(it) }} already there and skipped</template>
                                 </p>
+                                <div v-if="looksLike(it)" class="mt-2 grid gap-2 rounded-md bg-red-50 p-3 text-sm text-red-950 dark:bg-red-950 dark:text-red-100">
+                                    <p>
+                                        <span class="font-medium">Is this the right account?</span> This file looks like it's from
+                                        <span class="font-medium">{{ looksLike(it)!.name }}</span>: {{ looksLike(it)!.why }}.
+                                    </p>
+                                    <div>
+                                        <Button size="sm" variant="outline" @click="choose(it, looksLike(it)!.id)">Use {{ looksLike(it)!.name }}</Button>
+                                    </div>
+                                </div>
                                 <div v-if="it.accountId && maybeList(it).length" class="mt-2 grid gap-2 rounded-md bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100">
                                     <p>
                                         {{ maybeList(it).length === 1 ? 'This row' : `These ${maybeList(it).length} rows` }} may already be in the account under

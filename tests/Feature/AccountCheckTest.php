@@ -122,4 +122,19 @@ class AccountCheckTest extends TestCase
         $this->assertSame(3, $chk->transactions()->count());
         $this->assertSame(-64500, (int) $chk->transactions()->sum('amount'));
     }
+
+    public function test_undo_puts_back_the_accounts_own_file_settings()
+    {
+        $this->actingAs(User::factory()->create());
+        $amex = Account::create(['name' => 'AMEX', 'type' => 'credit_card', 'import_settings' => ['headers' => ['Date', 'Description', 'Amount'], 'sign' => 'pos-out']]);
+        $tfcu = ['headers' => ['Posting Date', 'Description', 'Amount', 'Balance'], 'sign' => 'neg-out'];
+        $this->post('/import', ['account_id' => $amex->id, 'file_name' => 'AccountHistory.csv', 'settings' => $tfcu, 'rows' => [
+            ['date' => '2026-12-30', 'amount' => 134701, 'payee' => 'Deposit', 'category' => null, 'memo' => null],
+        ]])->assertSessionHasNoErrors();
+        $this->assertSame('neg-out', $amex->fresh()->import_settings['sign']);
+
+        $this->delete(route('imports.destroy', \App\Models\Import::first()->id))->assertSessionHasNoErrors();
+        $this->assertSame(0, $amex->transactions()->count());
+        $this->assertSame(['headers' => ['Date', 'Description', 'Amount'], 'sign' => 'pos-out'], $amex->fresh()->import_settings);
+    }
 }

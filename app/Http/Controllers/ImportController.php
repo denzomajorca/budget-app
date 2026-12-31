@@ -230,6 +230,8 @@ class ImportController extends Controller
 
             $import->update(['categories_created' => $created]);
             if (! empty($settings)) {
+                // Keep what it had, so undoing a file imported into the wrong account restores its own settings.
+                $import->update(['settings_before' => $account->import_settings]);
                 $account->update(['import_settings' => $settings]);
             }
 
@@ -244,6 +246,10 @@ class ImportController extends Controller
             Transaction::whereIn('transfer_id', $import->transactions()->select('id'))->update(['transfer_id' => null]);
             $import->transactions()->update(['transfer_id' => null]);
             $import->transactions()->delete();
+            $latest = Import::where('account_id', $import->account_id)->max('id') === $import->id;
+            if ($latest && $import->settings_before !== null) {
+                Account::whereKey($import->account_id)->update(['import_settings' => json_encode($import->settings_before)]);
+            }
             $import->delete();
         });
 
